@@ -242,7 +242,10 @@ async function decodeSamples(sourcePath, options) {
   var o = options || {};
   var duration = Math.max(0, Number(o.durationSec) || 0);
   var fps = Math.max(1, Number(o.fps) || 25);
-  var targets = [0, duration / 2, Math.max(0, duration - 0.25)];
+  var targets = Array.isArray(o.targets) && o.targets.length
+    ? o.targets.map(Number).filter(function (value) { return Number.isFinite(value) && value >= 0; })
+    : [0, duration / 2, Math.max(0, duration - 0.25)];
+  targets.sort(function (a, b) { return a - b; });
   var wanted = [];
   for (var t = 0; t < targets.length; t++) {
     if (!wanted.length || targets[t] - wanted[wanted.length - 1] > 0.1) wanted.push(targets[t]);
@@ -273,7 +276,7 @@ async function decodeSamples(sourcePath, options) {
       var seconds = ptsDiv ? (rawPts - basePts) / ptsDiv : frameIndex / fps;
       if (!Number.isFinite(seconds) || seconds < 0) seconds = frameIndex / fps;
       frameIndex++;
-      while (nextTarget < wanted.length && seconds + 0.04 >= wanted[nextTarget] && samples.length < 3) {
+      while (nextTarget < wanted.length && seconds + 0.04 >= wanted[nextTarget] && samples.length < targets.length) {
         var copy = copyRgbaFrame(frame);
         copy.timeSec = Math.min(duration || seconds, Math.max(0, seconds));
         samples.push(copy);
@@ -522,8 +525,9 @@ async function mergeOriginalAudio(silentVideoPath, sourcePath, destPath) {
 }
 
 /**
- * Decode every frame, repair it with one confirmed mask, record through a
- * WebGL canvas, merge original audio and validate the final MP4.
+ * Decode every frame, repair it with the confirmed timed mask for that frame
+ * (or pass it through untouched during a clean gap), record through a WebGL
+ * canvas, merge original audio and validate the final MP4.
  *
  * @returns {Promise<{path:string,width:number,height:number,durationSec:number,hasAudio:boolean,bytes:number}>}
  */
@@ -538,13 +542,24 @@ async function processVideo(options) {
     try { if (typeof o.onProgress === "function") o.onProgress(Math.max(0, Math.min(100, percent)), title || "", detail || ""); } catch (error) {}
   };
   var shouldCancel = function () { return typeof o.shouldCancel === "function" && o.shouldCancel(); };
-  if (getVideoCapability().supported === false) {
-    var cap = getVideoCapability();
+  var capability = getVideoCapability();
+  if (capability.supported === false) {
+    var cap = capability;
     throw codedError(cap.reason === "DEVTOOLS" ? "VIDEO_DEVTOOLS_UNSUPPORTED" : "VIDEO_DEVICE_UNSUPPORTED", cap.reason);
   }
-  var processor = frameCore.createFrameProcessor({
-    width: width, height: height, holeMask: o.holeMask, relaxIterations: o.relaxIterations
-  });
+  var timeline = Array.isArray(o.maskTimeline) ? o.maskTimeline.slice().sort(function (a, b) { return a.startSec - b.startSec; }) : null;
+  if ((!timeline || !timeline.length) && !o.holeMask) throw codedError("VIDEO_ENCODE_FAILED", "missing mask timeline");
+  var fallbackMask = o.holeMask || null;
+  function maskAt(timeSec) {
+    if (!timeline) return fallbackMask;
+    for (var i = 0; i < timeline.length; i++) {
+      var segment = timeline[i];
+      if (timeSec >= Number(segment.startSec) && timeSec < Number(segment.endSec)) return segment.mask;
+    }
+    return null;
+  }
+  var activeMask = null;
+  var activeProcessor = null;
   var renderer = null;
   var recorder = null;
   var decoder = null;
@@ -573,13 +588,38 @@ async function processVideo(options) {
     var maxFrames = Math.ceil(expected * 1.35) + 30;
     var done = 0;
     var lastReport = 0;
+    var basePts = null;
+    var lastPts = null;
+    var ptsDiv = 0;
     while (true) {
       if (shouldCancel()) throw codedError("CANCELLED");
       var frame = await nextFrame(decoder, 5000, function () { return ended; });
       if (!frame) break;
       if (frame.width !== width || frame.height !== height) throw codedError("VIDEO_ENCODE_FAILED", "frame size mismatch");
       if (done >= maxFrames) throw codedError("VIDEO_ENCODE_FAILED", "too many frames");
-      var repaired = processor.processFrame({ data: frame.data, width: frame.width, height: frame.height });
+      var rawPts = Number(frame.pkPts != null ? frame.pkPts : frame.pts);
+      if (!Number.isFinite(rawPts)) rawPts = 0;
+      if (lastPts !== null && !ptsDiv) ptsDiv = inferPtsDiv(rawPts - lastPts, fps);
+      if (basePts === null) basePts = rawPts;
+      lastPts = rawPts;
+      var frameTime = ptsDiv ? (rawPts - basePts) / ptsDiv : done / fps;
+      if (!Number.isFinite(frameTime) || frameTime < 0) frameTime = done / fps;
+      frameTime = Math.max(0, Math.min(Math.max(0, durationSec - 0.0001), frameTime));
+      var holeMask = maskAt(frameTime);
+      var repaired;
+      if (holeMask) {
+        if (holeMask !== activeMask || !activeProcessor) {
+          activeProcessor = frameCore.createFrameProcessor({
+            width: width, height: height, holeMask: holeMask, relaxIterations: o.relaxIterations
+          });
+          activeMask = holeMask;
+        }
+        repaired = activeProcessor.processFrame({ data: frame.data, width: frame.width, height: frame.height });
+      } else {
+        var originalView = asUint8(frame.data);
+        if (!originalView || originalView.length !== width * height * 4) throw codedError("VIDEO_ENCODE_FAILED", "frame view invalid");
+        repaired = { data: originalView, width: width, height: height };
+      }
       if (shouldCancel()) throw codedError("CANCELLED");
       // Official MediaRecorder example awaits requestFrame, then renders.
       await requestRecordedFrame(recorder);
@@ -588,7 +628,8 @@ async function processVideo(options) {
       var now = Date.now();
       if (now - lastReport > 180 || done === expected) {
         lastReport = now;
-        report(6 + 78 * Math.min(1, done / expected), "逐帧修复并录制", "已处理约 " + Math.round(done / expected * durationSec * 10) / 10 + " / " + Math.round(durationSec) + " 秒画面");
+        var shownSec = Math.min(durationSec, frameTime + 1 / fps);
+        report(6 + 78 * Math.min(1, Math.max(done / expected, shownSec / durationSec)), "逐帧修复并录制", "已处理约 " + Math.round(shownSec * 10) / 10 + " / " + Math.round(durationSec * 10) / 10 + " 秒画面");
       }
     }
     if (!done) throw codedError("VIDEO_DECODE_FAILED", "no decodable frames");

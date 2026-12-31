@@ -132,6 +132,30 @@
         </view>
       </view>
 
+      <view class="time-panel" wx:if="{{isVideo}}">
+        <view class="time-panel-head"><text class="time-panel-title">参考画面</text><text class="time-current">{{reviewTimeLabel}}</text></view>
+        <scroll-view class="time-scroll" scroll-x="{{true}}" enhanced="{{true}}" show-scrollbar="{{false}}">
+          <view class="time-track">
+            <view wx:for="{{videoTimeChips}}" wx:key="timeSec" class="time-chip {{item.selected ? 'selected' : ''}} {{item.active ? 'has-region' : ''}}" data-sec="{{item.timeSec}}" bindtap="onPickPreviewTime">
+              <text class="time-chip-label">{{item.label}}</text>
+              <view wx:if="{{item.active}}" class="time-chip-dot"></view>
+            </view>
+          </view>
+        </scroll-view>
+        <text class="time-panel-hint">点时间切换参考画面；有橙色圆点表示该时刻有生效的修复区域。</text>
+      </view>
+
+      <view class="range-panel" wx:if="{{isVideo && regionRanges.length}}">
+        <view class="range-head"><text class="range-title">区域生效时间</text><text class="range-unit">单位：秒</text></view>
+        <view class="range-row" wx:for="{{regionRanges}}" wx:key="id">
+          <view class="range-name-wrap"><text class="range-name">{{item.label}}</text><text wx:if="{{item.active}}" class="range-active">当前生效</text></view>
+          <input class="range-input" type="digit" value="{{item.startText}}" data-id="{{item.id}}" data-field="start" bindblur="onRangeBlur" confirm-type="done" />
+          <text class="range-dash">—</text>
+          <input class="range-input" type="digit" value="{{item.endText}}" data-id="{{item.id}}" data-field="end" bindblur="onRangeBlur" confirm-type="done" />
+        </view>
+        <text class="range-hint">自动时间是按参考帧估算的保守范围，可改成实际起止秒。例如第一处 0–5、第二处 10–15；中间的空白时段不会改动画面。修改会生成新的遮罩版本。</text>
+      </view>
+
       <view class="tool-row">
         <view class="tool-btn {{editMode === 'add' ? 'active' : ''}}" bindtap="onToggleAdd"><text class="tool-mark">＋</text><text>补画漏检</text></view>
         <view class="tool-btn {{editMode === 'remove' ? 'active' : ''}}" bindtap="onToggleRemove"><text class="tool-mark">－</text><text>排除误检</text></view>

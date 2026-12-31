@@ -16,7 +16,7 @@ var ONE_DAY = 24 * ONE_HOUR;
 
 var POLICY = {
   id: "jingyin-v1-dev-20261231",
-  version: "1.1.0",
+  version: "1.2.0",
   productName: "净印",
   rightsAckVersion: "2026-12-30-v1",
   image: {

@@ -26,7 +26,7 @@ function cleanRect(rect) {
 }
 
 function copyRegion(region) {
-  return {
+  var copy = {
     id: region.id,
     x: region.x,
     y: region.y,
@@ -35,6 +35,9 @@ function copyRegion(region) {
     source: region.source,
     confidence: region.confidence
   };
+  if (typeof region.startSec === "number") copy.startSec = region.startSec;
+  if (typeof region.endSec === "number") copy.endSec = region.endSec;
+  return copy;
 }
 
 function createAutoVersion(detectedRegions, now) {
@@ -47,6 +50,8 @@ function createAutoVersion(detectedRegions, now) {
     clean.id = "a" + (i + 1);
     clean.source = "auto";
     clean.confidence = typeof d.confidence === "number" ? d.confidence : 0;
+    if (typeof d.startSec === "number") clean.startSec = d.startSec;
+    if (typeof d.endSec === "number") clean.endSec = d.endSec;
     regions.push(clean);
   }
   return {
@@ -81,17 +86,49 @@ function appendVersion(versions, parent, regions, change, now) {
   return next;
 }
 
-/** Add a user-drawn rectangle and return new arrays; inputs are not mutated. */
-function addUserRegion(versions, currentVersionId, rect, now) {
+/**
+ * Add a user-drawn rectangle and return new arrays; inputs are not mutated.
+ * Video callers may pass optional {startSec,endSec}; images simply omit it.
+ */
+function addUserRegion(versions, currentVersionId, rect, now, timeRange) {
   var parent = findVersion(versions, currentVersionId);
   var clean = parent && cleanRect(rect);
   if (!parent || !clean) return null;
+  if (timeRange) {
+    var startSec = Number(timeRange.startSec);
+    var endSec = Number(timeRange.endSec);
+    if (!Number.isFinite(startSec) || !Number.isFinite(endSec) || startSec < 0 || endSec <= startSec) return null;
+    clean.startSec = startSec;
+    clean.endSec = endSec;
+  }
   var nextId = "u" + (versions.length + 1) + "-" + (parent.regions.length + 1);
   clean.id = nextId;
   clean.source = "user";
   var regions = parent.regions.map(copyRegion);
   regions.push(clean);
   var next = appendVersion(versions, parent, regions, "user-add", now);
+  return { versions: versions.concat([next]), version: next };
+}
+
+/** Change one region's active time interval, producing a new immutable version. */
+function updateRegionTimeRange(versions, currentVersionId, regionId, startSec, endSec, now) {
+  var parent = findVersion(versions, currentVersionId);
+  var start = Number(startSec);
+  var end = Number(endSec);
+  if (!parent || !Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) return null;
+  var found = false;
+  var regions = [];
+  for (var i = 0; i < parent.regions.length; i++) {
+    var region = copyRegion(parent.regions[i]);
+    if (region.id === regionId) {
+      found = true;
+      region.startSec = start;
+      region.endSec = end;
+    }
+    regions.push(region);
+  }
+  if (!found) return null;
+  var next = appendVersion(versions, parent, regions, "user-time", now);
   return { versions: versions.concat([next]), version: next };
 }
 
@@ -259,11 +296,77 @@ function buildHoleMask(version, input) {
   };
 }
 
+/**
+ * Build hole masks for each time interval. Adjacent intervals with the same
+ * active region set are merged, and gaps with no active region are omitted.
+ * The caller supplies the same fixed-resolution mask inputs as buildHoleMask.
+ *
+ * @returns {{segments:Array<{startSec:number,endSec:number,mask:Uint8Array,count:number,regionIds:Array<string>}>}}
+ */
+function buildTimedHoleMasks(version, input, durationSec) {
+  var duration = Number(durationSec);
+  if (!Number.isFinite(duration) || duration <= 0) return { segments: [] };
+  var regions = version && version.regions ? version.regions : [];
+  var points = [0, duration];
+  for (var i = 0; i < regions.length; i++) {
+    var start = Number(regions[i].startSec);
+    var end = Number(regions[i].endSec);
+    if (!Number.isFinite(start)) start = 0;
+    if (!Number.isFinite(end)) end = duration;
+    start = clamp(start, 0, duration);
+    end = clamp(end, 0, duration);
+    if (end <= start) continue;
+    points.push(start);
+    points.push(end);
+  }
+  points.sort(function (a, b) { return a - b; });
+  var unique = [];
+  for (var p = 0; p < points.length; p++) {
+    if (!unique.length || Math.abs(points[p] - unique[unique.length - 1]) > 0.0001) unique.push(points[p]);
+  }
+  var raw = [];
+  for (var s = 0; s < unique.length - 1; s++) {
+    var a = unique[s];
+    var b = unique[s + 1];
+    if (b - a < 0.0001) continue;
+    var mid = (a + b) / 2;
+    var active = [];
+    for (var r = 0; r < regions.length; r++) {
+      var rs = Number(regions[r].startSec);
+      var re = Number(regions[r].endSec);
+      if (!Number.isFinite(rs)) rs = 0;
+      if (!Number.isFinite(re)) re = duration;
+      if (mid >= rs && mid < re) active.push(regions[r]);
+    }
+    if (!active.length) continue;
+    var ids = active.map(function (item) { return item.id; });
+    var key = ids.join("|");
+    if (raw.length && raw[raw.length - 1].key === key && Math.abs(raw[raw.length - 1].endSec - a) < 0.0001) {
+      raw[raw.length - 1].endSec = b;
+    } else {
+      raw.push({ key: key, startSec: a, endSec: b, regions: active, regionIds: ids });
+    }
+  }
+  var segments = [];
+  for (var j = 0; j < raw.length; j++) {
+    var hole = buildHoleMask({ regions: raw[j].regions }, input);
+    segments.push({
+      startSec: raw[j].startSec,
+      endSec: raw[j].endSec,
+      mask: hole.mask,
+      count: hole.count,
+      regionIds: raw[j].regionIds
+    });
+  }
+  return { segments: segments };
+}
+
 module.exports = {
   cleanRect: cleanRect,
   createAutoVersion: createAutoVersion,
   findVersion: findVersion,
   addUserRegion: addUserRegion,
+  updateRegionTimeRange: updateRegionTimeRange,
   removeRegion: removeRegion,
   undoVersion: undoVersion,
   hasRegions: hasRegions,
@@ -272,5 +375,6 @@ module.exports = {
   markRect: markRect,
   dilateMask: dilateMask,
   shadowPadding: shadowPadding,
-  buildHoleMask: buildHoleMask
+  buildHoleMask: buildHoleMask,
+  buildTimedHoleMasks: buildTimedHoleMasks
 };

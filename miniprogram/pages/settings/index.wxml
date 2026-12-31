@@ -38,7 +38,7 @@
     </view>
     <view class="info-row">
       <text class="info-label">水印</text>
-      <text class="info-value">固定位置的文字或 Logo 词标，可单个或多个、半透明。视频首版要求同一固定位置贯穿主要画面。不处理移动、动画、满屏平铺、随主体形变或与画面融合的水印。</text>
+      <text class="info-value">固定位置的文字或 Logo 词标，可单个或多个、半透明。视频可为不同位置分别设置生效起止秒（例如 0–5 秒左上、10–15 秒右下）。不处理移动、动画、满屏平铺、随主体形变或与画面融合的水印。</text>
     </view>
     <view class="info-row">
       <text class="info-label">成片</text>

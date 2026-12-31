@@ -16,11 +16,11 @@
 
 | 检查 | 结果 | 证据 |
 |---|---|---|
-| 单元与基准测试 `npm test` | **49 / 49 通过** | `tests/*.test.js`：策略边界、状态机、遮罩版本/坐标/膨胀/点选命中、检测、修复、摘要脱敏、诊断白名单、30 天过期；视频策略、PTS/轨道归一化、采样、fake-adapter 全流程 |
+| 单元与基准测试 `npm test` | **55 / 55 通过** | `tests/*.test.js`：策略边界、状态机、遮罩版本/坐标/膨胀/点选命中、检测、修复、摘要脱敏、诊断白名单、30 天过期；视频策略、PTS/轨道归一化、时间采样/推断、定时空洞遮罩、fake-adapter 全流程 |
 | 交付静态检查 `npm run check:delivery` | **通过** | 页面文件齐全；小程序源码未调用 `wx.request/uploadFile/downloadFile/connectSocket/wx.cloud`，无 `web-view` 或远程脚本；不引入上传类依赖 |
 | 合成基准代理指标 `npm run benchmark` | 见下表 | `evidence/benchmark-results.json`、`evidence/benchmark/*.png` |
 | 模拟器端到端 `npm run e2e:simulator` | **26 / 26 步通过，未捕获未处理异常** | `evidence/simulator-e2e.json`、`evidence/simulator-e2e.log`、`evidence/e2e-*.png` |
-| 视频模拟适配器集成 `npm run e2e:video-mock` | **5 步通过**；不是真机编码验证 | `evidence/video-adapter-e2e.json`、`evidence/video-adapter-e2e.log`、`evidence/video-mock-*.png` |
+| 视频模拟适配器集成 `npm run e2e:video-mock` | **8 步通过**；不是真机编码验证 | `evidence/video-adapter-e2e.json`、`evidence/video-adapter-e2e.log`、`evidence/video-mock-*.png` |
 | GPS/EXIF 隐私审计 `npm run audit:privacy` | **通过：带 GPS 的 JPEG 经真实流程导出为无 EXIF 的 PNG** | `evidence/privacy-audit.json`、`evidence/privacy-gps-result.png` |
 | 视频编码能力探测 `npm run probe:video` | API 存在，但模拟器明确不支持 MediaRecorder | `evidence/video-capability-probe.json` |
 
@@ -68,15 +68,17 @@
 - 入口位于首页“选择视频”。在真机微信（基础库 ≥2.16.1 且视频 API 可用）上可选择相册中的 MP4/H.264；在开发者工具中固定显示“需真机”，点击只提示原因，不创建任务。
 - 首版包线：1–15 秒、≤60MB、长边 ≤1280px、宽高偶数、帧率 ≤30fps；保持输入分辨率输出 MP4，并保留原视频音轨（原视频无声则无声）。用户已明确接受该范围并要求保留原声。
 - 实现：`services/video-processor.js` 负责 `VideoDecoder` 采样与逐帧解码、离屏 WebGL1 渲染、`MediaRecorder` 逐帧录制、`MediaContainer` 同容器合入原音轨并校验；页面复用现有状态机与遮罩版本，输出 MP4、视频摘要和视频相册保存。
+- **分时段遮罩（2026-12-31 新增）**：每个区域有 `startSec/endSec`，半开区间 `[开始,结束)`。`core/video-timeline.js` 生成 16 个参考时间（每秒及临近结尾）、按 IoU 把不同时间点的检测框归为同一区域并推断保守起止时间；例如前 5 秒左上、最后 5 秒右下将得到左上 0–5 秒、右下约 9–15 秒（默认扩展至相邻阴性采样）；用户可以在确认页修改为准确的 10–15 秒。确认页“参考画面”可切换到各采样帧，只有当前时刻生效的区域显示为绿色；下方“区域生效时间”列出每个区域并允许输入开始/结束秒。时间修改生成新的不可变遮罩版本（`change=user-time`），可撤销；手动补画默认 0–全片，再按需收窄。逐帧处理按 PTS/帧序号换算时间，仅激活对应时间段的掩码，空白时段把原始解码帧直接送去录制。图像流程不受影响。
+- 定时空洞遮罩由 `core/mask.js: buildTimedHoleMasks` 按区域生效边界生成；同一时间段的多个区域合并；相邻同集合区间合并。`tests/video-timeline.test.js` 与 `tests/mask.test.js` 覆盖时间采样、IoU 归组、边界推断、半开区间、版本不可变、空白时段无 mask 等。
 - `tests/*.test.js` 使用 fake 平台适配器验证了编排顺序：对每个解码帧做修复后渲染/录制，遮罩外字节保持不变；原视频带音轨时向同一容器加入 audio/video 两轨；合并 temp 文件清理；输出经校验后进入 ready 并保存为 video 摘要。**这些 fake 不能证明微信原生 API 在真机上的真实行为。**
-- `tools/video-adapter-e2e.js` 在微信开发者工具中运行真实页面、真实检测器（从自有合成帧识别 1 个区域）、真实 inpaint、真实 WebGL1 渲染、真实存储与摘要；仅在模拟器内存中替换 VideoDecoder / MediaRecorder / MediaContainer / saveVideoToPhotosAlbum。测试 5 步通过、未捕获异常，证据已清楚标记为 `mock-platform-adapter-integration-test`。截图中的成片区域为空播放器正是因为 mock 适配器没有生成可播放 MP4，**不能作为视频效果证据**。
-- 仍需真实 Android/iPhone 验证：`getFrameData` 的 RGBA 假设、PTS 单位与解码完成事件、`requestFrame` 在真机上的 Promise/回调节奏、WebGL 录制产物是否为可播放 MP4、合轨后原声是否完整、竖屏方向、逐帧观感/闪烁、耗时/内存/发热、取消/切后台后的资源释放、真实视频相册保存与文件清理。未完成之前不得宣称视频可用或验收通过。
+- `tools/video-adapter-e2e.js` 在微信开发者工具中运行真实页面、真实检测器、真实 inpaint、真实 WebGL1 渲染、真实存储与摘要；仅在模拟器内存中替换 VideoDecoder / MediaRecorder / MediaContainer / saveVideoToPhotosAlbum。测试 8 步通过、未捕获异常，覆盖切换参考时间、修改起止秒生成新版本、空白时间不显示修复框、按时间段逐帧处理并保存视频摘要；证据标记为 `mock-platform-adapter-integration-test`。截图中的成片区域为空播放器正是因为 mock 适配器没有生成可播放 MP4，**不能作为视频效果证据**。
+- 仍需真实 Android/iPhone 验证：真实视频的 16 帧采样检测是否能推断出多时间段/不同位置区域，`getFrameData` 的 RGBA 假设、PTS 单位与解码完成事件、`requestFrame` 真机上的 Promise/回调节奏、WebGL 录制产物是否为可播放 MP4、合轨后原声是否完整、竖屏方向、逐帧观感/闪烁、耗时/内存/发热、取消/切后台后的资源释放、真实视频相册保存与文件清理。时间推断是近似值，必须由用户确认或修改；未完成之前不得宣称视频可用或验收通过。
 
 ## 3. 与 `spec.md` 的差距
 
 | 项目 | 实际结果 | 状态 |
 |---|---|---|
-| **短视频去水印** | 入口与端侧流程已接入；模拟器明确拒绝 MediaRecorder，真机尚未验证。已有 1–15 秒 / 长边≤1280 / ≤60MB / ≤30fps / MP4 H.264 / 保留原声的代码边界与 fake-adapter 集成测试（见 `docs/video-poc-handoff.md`）。没有云端替代、没有上传。 | **已实现，待真机验证** |
+| **短视频去水印** | 入口与端侧流程已接入，并支持每个区域独立的生效起止秒（可处理前 5 秒左上 / 后 5 秒右下）；模拟器明确拒绝 MediaRecorder，真机尚未验证。已有 1–15 秒 / 长边≤1280 / ≤60MB / ≤30fps / MP4 H.264 / 保留原声的代码边界与 fake-adapter 集成测试（见 `docs/video-poc-handoff.md`）。没有云端替代、没有上传。 | **已实现，待真机验证** |
 | **神经网络 AI 修复** | 当前修复器 `local-diffusion-1.0.0` 是确定性的已知邻域加权初始化 + 高斯-赛德尔扩散，不是训练得到的生成/修复模型。未找到并验证许可证、包体和微信运行时都可行的端侧 AI 修复模型。 | **未达到原规格；仅为本地内容感知修复** |
 | **真实 Android / iPhone 验证** | 只有 Windows 微信开发者工具模拟器。真实机型的 Canvas 内存、耗时、发热、取消、后台和相册写入均未验证。 | **未完成** |
 | **相册实际保存成功** | 在模拟器直接调用 `wx.saveImageToPhotosAlbum` 会弹出系统授权弹层，自动化无法完成真实成功回调；测试用运行时回调 stub 验证了应用成功/拒绝/永不回调三种分支。 | **应用分支已验证，真实保存未验证** |
@@ -90,7 +92,7 @@
 
 按计划的失败分支，当前冻结的是**开发环境能力配置**，不是最终对外发布配置：
 
-- 代码中的版本化策略在 `miniprogram/core/policy.js`：`jingyin-v1-dev-20261231`，包版本 1.1.0。
+- 代码中的版本化策略在 `miniprogram/core/policy.js`：`jingyin-v1-dev-20261231`，包版本 1.2.0。
 - 图片：JPG / PNG / WebP，单张 ≤20MB、边长 64–4096px，输出 PNG、保持原分辨率。
 - 视频：`video.enabled=true`，但仅在 API 可用且非 DevTools 的真机开放；首版包线 1–15 秒 / ≤60MB / 长边≤1280 / 偶数宽高 / 帧率≤30 / MP4 H.264 / 保留原声。真机实测前不宣称验证通过；不放宽为上传或云端处理。
 - 端侧：无后端业务 API；不登录、不付费、不支持批量/后台持续处理。

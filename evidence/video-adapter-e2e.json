@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-31T09:59:20.412Z",
+  "generatedAt": "2026-12-31T10:23:08.519Z",
   "type": "mock-platform-adapter-integration-test",
   "note": "NOT real video encoding. VideoDecoder/MediaRecorder/MediaContainer/save were stubbed in simulator memory. The page state machine, detector, inpaint, real WebGL1 renderer and storage ran in the app.",
   "ok": true,
@@ -16,7 +16,22 @@
       "detail": "regions=1"
     },
     {
-      "name": "mock video process repaired all frames, recorded via WebGL, merged audio and validated output",
+      "name": "switching the reference time updates active boxes",
+      "ok": true,
+      "detail": "0.84s"
+    },
+    {
+      "name": "editing start/end seconds creates a new timed mask version",
+      "ok": true,
+      "detail": "0.2–0.9s"
+    },
+    {
+      "name": "a clean time outside the active range shows no repair box",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "mock video process applied the timed mask per frame, recorded via WebGL, merged audio and validated output",
       "ok": true,
       "detail": "frames=25"
     },

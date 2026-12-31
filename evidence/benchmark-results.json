@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-31T10:00:28.322Z",
+  "generatedAt": "2026-12-31T10:23:24.099Z",
   "note": "Synthetic, owned fixtures measured in Node using the same pure modules as the mini program. These are proxy metrics, not a substitute for human blind review on real devices.",
-  "policyVersion": "1.1.0",
+  "policyVersion": "1.2.0",
   "environment": "Node v22.23.2 (recomputable pure modules)",
   "rows": [
     {
@@ -16,7 +16,7 @@
       "truthBestIoU": [
         0.647
       ],
-      "detectionMs": 65,
+      "detectionMs": 61,
       "detectorVersion": "local-detector-1.0.0",
       "maskPixels": 9224,
       "maskRadius": 7,
@@ -24,7 +24,7 @@
       "resultMaskMae": 4.32,
       "maskMaeReductionPercent": 92,
       "outsideMaskChangedBytes": 0,
-      "inpaintMs": 124,
+      "inpaintMs": 122,
       "inpaintIterations": 140,
       "inpaintGroups": 1,
       "inpaintMethod": "edge-aware-diffusion",
@@ -43,7 +43,7 @@
       "truthBestIoU": [
         0.648
       ],
-      "detectionMs": 39,
+      "detectionMs": 43,
       "detectorVersion": "local-detector-1.0.0",
       "maskPixels": 11602,
       "maskRadius": 7,
@@ -51,7 +51,7 @@
       "resultMaskMae": 4.29,
       "maskMaeReductionPercent": 90,
       "outsideMaskChangedBytes": 0,
-      "inpaintMs": 94,
+      "inpaintMs": 123,
       "inpaintIterations": 140,
       "inpaintGroups": 1,
       "inpaintMethod": "edge-aware-diffusion",
@@ -71,7 +71,7 @@
         0.664,
         0.645
       ],
-      "detectionMs": 69,
+      "detectionMs": 65,
       "detectorVersion": "local-detector-1.0.0",
       "maskPixels": 15565,
       "maskRadius": 6,
@@ -79,7 +79,7 @@
       "resultMaskMae": 4.55,
       "maskMaeReductionPercent": 73.2,
       "outsideMaskChangedBytes": 0,
-      "inpaintMs": 116,
+      "inpaintMs": 99,
       "inpaintIterations": 200,
       "inpaintGroups": 2,
       "inpaintMethod": "edge-aware-diffusion",
@@ -98,7 +98,7 @@
       "truthBestIoU": [
         0.663
       ],
-      "detectionMs": 21,
+      "detectionMs": 23,
       "detectorVersion": "local-detector-1.0.0",
       "maskPixels": 10666,
       "maskRadius": 7,
@@ -106,7 +106,7 @@
       "resultMaskMae": 3.14,
       "maskMaeReductionPercent": 92.5,
       "outsideMaskChangedBytes": 0,
-      "inpaintMs": 117,
+      "inpaintMs": 50,
       "inpaintIterations": 140,
       "inpaintGroups": 1,
       "inpaintMethod": "edge-aware-diffusion",
@@ -123,7 +123,7 @@
       "truthRegionCount": 0,
       "detectedRegionCount": 0,
       "truthBestIoU": [],
-      "detectionMs": 45,
+      "detectionMs": 20,
       "detectorVersion": "local-detector-1.0.0"
     },
     {
@@ -138,7 +138,7 @@
       "truthBestIoU": [
         0.687
       ],
-      "detectionMs": 31,
+      "detectionMs": 22,
       "detectorVersion": "local-detector-1.0.0",
       "maskPixels": 10266,
       "maskRadius": 7,
@@ -146,7 +146,7 @@
       "resultMaskMae": 3.92,
       "maskMaeReductionPercent": 82.5,
       "outsideMaskChangedBytes": 0,
-      "inpaintMs": 35,
+      "inpaintMs": 97,
       "inpaintIterations": 140,
       "inpaintGroups": 1,
       "inpaintMethod": "edge-aware-diffusion",

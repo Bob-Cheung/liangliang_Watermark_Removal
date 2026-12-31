@@ -1,6 +1,7 @@
 var policyModule = require("../../core/policy");
 var errors = require("../../core/errors");
 var maskCore = require("../../core/mask");
+var timelineCore = require("../../core/video-timeline");
 var detector = require("../../core/detector");
 var inpaint = require("../../core/inpaint");
 var machine = require("../../core/task-machine");
@@ -54,6 +55,13 @@ function formatDuration(ms) {
   var value = Number(ms) || 0;
   if (value < 1000) return Math.max(1, Math.round(value)) + " 毫秒";
   return (value / 1000).toFixed(1) + " 秒";
+}
+
+function formatSeconds(value) {
+  var number = Number(value);
+  if (!Number.isFinite(number)) return "0";
+  var rounded = Math.round(number * 10) / 10;
+  return Math.abs(rounded - Math.round(rounded)) < 0.0001 ? String(Math.round(rounded)) : rounded.toFixed(1);
 }
 
 function formatRelativeTime(timestamp, now) {
@@ -112,7 +120,11 @@ function emptyWorkFields() {
     canAdjust: false,
     isVideo: false,
     originalUrl: "",
-    resultCopy: ""
+    resultCopy: "",
+    videoTimeChips: [],
+    reviewTimeSec: 0,
+    reviewTimeLabel: "",
+    regionRanges: []
   };
 }
 
@@ -149,6 +161,7 @@ Page({
     this._starting = false;
     this._saving = false;
     this._strokeCache = null;
+    this._reviewTimeSec = null;
     this._bootstrapped = false;
     this._dragStart = null;
     this._lastDragPoint = null;
@@ -329,14 +342,44 @@ Page({
       fields.view = "detecting";
       fields.stageTitle = isVideo ? "正在抽取参考画面" : "正在分析画面";
       fields.stageDetail = isVideo
-        ? "只在本机抽取首、中、尾少量画面查找固定位置的文字或标识，原视频不会上传。"
+        ? "只在本机按时间抽取参考画面，查找固定位置、可能分时段出现的水印；原视频不会上传。"
         : "只在本机查找固定位置的文字或标识，素材不会上传。";
       fields.progress = isVideo ? 4 : 8;
     } else if (task.state === "review") {
       var version = maskCore.findVersion(task.masks || [], task.currentMaskId);
       var regions = version && version.regions ? version.regions : [];
+      var durationSec = isVideo ? Number(task.media.durationSec) || 0 : 0;
+      var currentTime = isVideo ? Number(this._reviewTimeSec) : 0;
+      var previewFrames = isVideo && Array.isArray(task.media.previewFrames) ? task.media.previewFrames : [];
+      var currentFrame = null;
+      if (isVideo) {
+        if (!Number.isFinite(currentTime)) currentTime = 0;
+        currentFrame = previewFrames.filter(function (frame) { return Math.abs(Number(frame.timeSec) - currentTime) < 0.001; })[0] || null;
+        if (!currentFrame && previewFrames.length) {
+          currentFrame = previewFrames.filter(function (frame) {
+            return regions.some(function (region) { return timelineCore.isRegionActiveAt(region, frame.timeSec, durationSec); });
+          })[0] || previewFrames[0];
+          currentTime = Number(currentFrame.timeSec) || 0;
+        }
+        this._reviewTimeSec = currentTime;
+        fields.reviewTimeSec = currentTime;
+        fields.reviewTimeLabel = "参考画面 " + formatSeconds(currentTime) + " / " + formatSeconds(durationSec) + " 秒";
+        if (currentFrame && currentFrame.path) fields.sourceUrl = currentFrame.path;
+        fields.videoTimeChips = previewFrames.map(function (frame) {
+          var sec = Number(frame.timeSec) || 0;
+          return {
+            timeSec: sec,
+            label: formatSeconds(sec) + "s",
+            selected: Math.abs(sec - currentTime) < 0.001,
+            active: regions.some(function (region) { return timelineCore.isRegionActiveAt(region, sec, durationSec); })
+          };
+        });
+      }
+      var visibleRegions = isVideo
+        ? regions.filter(function (region) { return timelineCore.isRegionActiveAt(region, currentTime, durationSec); })
+        : regions;
       fields.view = "review";
-      fields.boxes = regions.map(function (region, index) {
+      fields.boxes = visibleRegions.map(function (region, index) {
         return {
           id: region.id,
           index: index + 1,
@@ -348,21 +391,32 @@ Page({
       fields.regionCount = regions.length;
       fields.autoCount = regions.filter(function (r) { return r.source === "auto"; }).length;
       fields.manualCount = regions.filter(function (r) { return r.source === "user"; }).length;
+      fields.regionRanges = isVideo ? regions.map(function (region, index) {
+        var range = timelineCore.regionRange(region, durationSec);
+        return {
+          id: region.id,
+          label: (region.source === "user" ? "补画" : "自动") + " " + (index + 1),
+          sourceLabel: region.source === "user" ? "人工" : "自动",
+          startText: formatSeconds(range.startSec),
+          endText: formatSeconds(range.endSec),
+          active: timelineCore.isRegionActiveAt(region, currentTime, durationSec)
+        };
+      }) : [];
       fields.canConfirm = regions.length > 0;
       fields.canUndoMask = !!(version && version.parentId);
       fields.maskStatus = version && version.manual ? "已人工调整" : "自动识别";
       fields.hintText = regions.length
         ? (isVideo
-          ? "浅绿色的是将在整段视频中修复的固定区域。确认之前，不会改动任何帧；补画只影响当前参考画面上的位置。"
+          ? "绿色是当前参考时间点生效的区域。每条区域只在自己设定的起止秒内修复；先切换时间查看，再调整下方起止秒。"
           : "浅绿色的是将要修复的区域。确认之前，不会改动任何像素。")
         : (isVideo
-          ? "没有找到明确的水印。你可以补画一块区域再试，或换一段视频。"
+          ? "当前没有可确认的修复区域。可以切换参考画面后补画一块区域，或换一段视频。"
           : "没有找到明确的水印。你可以补画一块区域再试，或换一张图片。");
     } else if (task.state === "processing") {
       fields.view = "processing";
       fields.stageTitle = isVideo ? "准备逐帧修复" : "准备修复区域";
       fields.stageDetail = isVideo
-        ? "只处理已确认的固定位置；视频会逐帧处理，请保持在小程序内。"
+        ? "按每条区域的起止秒逐帧处理；中间没有生效区域的时间段保持原画面。请保持在小程序内。"
         : "只处理已确认的区域；请保持在小程序内。";
       fields.progress = isVideo ? 2 : 4;
     } else if (task.state === "ready") {
@@ -711,16 +765,19 @@ Page({
     var token = { cancelled: false, reason: "", startedAt: Date.now() };
     this._op = token;
     var samples = null;
+    var results = null;
     try {
       samples = await videoProcessor.decodeSamples(task.media.sourcePath, {
         durationSec: task.media.durationSec,
         fps: task.media.fps,
+        targets: timelineCore.sampleTimes(task.media.durationSec, 16),
         shouldCancel: function () { return token.cancelled; }
       });
       if (token.cancelled) throw processor.codedError("CANCELLED");
       if (!samples || !samples.length) throw processor.codedError("VIDEO_DECODE_FAILED");
-      var results = [];
+      results = [];
       var chosenIndex = 0;
+      var chosenFound = false;
       for (var i = 0; i < samples.length; i++) {
         var sample = samples[i];
         if (sample.width !== task.media.width || sample.height !== task.media.height) {
@@ -728,26 +785,37 @@ Page({
         }
         var result = detector.analyzeRgba(sample.data, sample.width, sample.height, { includeMask: true });
         results.push(result);
-        if (result.regions.length) {
+        if (!chosenFound && result.regions.length) {
           chosenIndex = i;
-          break;
+          chosenFound = true;
         }
       }
       if (token.cancelled) throw processor.codedError("CANCELLED");
       var chosen = samples[chosenIndex];
       var chosenResult = results[chosenIndex];
-      var posterPath = workspace.taskDir(task.id) + "/poster.png";
-      await videoProcessor.writeFramePng(chosen, posterPath);
+      var detectedBySample = samples.map(function (item, index) {
+        return { timeSec: item.timeSec, regions: results[index].regions };
+      });
+      var timedRegions = timelineCore.inferTimedRegions(detectedBySample, task.media.durationSec);
+      var previewFrames = [];
+      for (var p = 0; p < samples.length; p++) {
+        if (token.cancelled) throw processor.codedError("CANCELLED");
+        var previewPath = workspace.taskDir(task.id) + "/preview-" + p + ".png";
+        await videoProcessor.writeFramePng(samples[p], previewPath);
+        previewFrames.push({ timeSec: Math.round(samples[p].timeSec * 1000) / 1000, path: previewPath });
+      }
       if (token.cancelled) throw processor.codedError("CANCELLED");
       var duration = Date.now() - token.startedAt;
-      var version = maskCore.createAutoVersion(chosenResult.regions, Date.now());
+      var version = maskCore.createAutoVersion(timedRegions, Date.now());
       this._strokeCache = {
         taskId: task.id,
         analysisWidth: chosen.width,
         analysisHeight: chosen.height,
         strokeMask: chosenResult.strokeMask
       };
-      task.media.posterPath = posterPath;
+      task.media.previewFrames = previewFrames;
+      task.media.posterPath = previewFrames[chosenIndex].path;
+      this._reviewTimeSec = previewFrames[chosenIndex].timeSec;
       task.masks = [version];
       task.currentMaskId = version.id;
       task.classification = maskCore.classification(version);
@@ -755,14 +823,14 @@ Page({
       task.timings.detectMs = duration;
       task.errorCode = "";
       task.errorStage = "";
-      task.detectionStats = { regions: chosenResult.regions.length, components: chosenResult.stats.components, framesSampled: samples.length };
+      task.detectionStats = { regions: timedRegions.length, components: chosenResult.stats.components, framesSampled: samples.length };
       task.updatedAt = Date.now();
       var moved = machine.transition(task.state, "detection_done");
       if (!moved.ok) throw processor.codedError("UNKNOWN_ERROR");
       task.state = moved.state;
       workspace.saveTask(task);
       this._active = task;
-      this.safeTrack(chosenResult.regions.length ? "detect_ok" : "detect_empty", {
+      this.safeTrack(timedRegions.length ? "detect_ok" : "detect_empty", {
         stage: "detect",
         durationMs: duration,
         ok: true
@@ -772,6 +840,7 @@ Page({
       this.failOperation(task, token, error, "detection");
     } finally {
       samples = null;
+      results = null;
       if (this._op === token) this._op = null;
     }
   },
@@ -816,6 +885,45 @@ Page({
       throw processor.codedError("REGION_TOO_LARGE");
     }
     return hole;
+  },
+
+  prepareVideoHoleTimeline: async function (task, token) {
+    var version = maskCore.findVersion(task.masks || [], task.currentMaskId);
+    if (!maskCore.hasRegions(version)) throw processor.codedError("NO_CONFIRMED_REGION");
+    var stroke = this._strokeCache && this._strokeCache.taskId === task.id ? this._strokeCache : null;
+    if (!stroke) {
+      this.updateProgress(token, 3, "定位修复边缘", "准备本次修复所需的本地数据。");
+      var analysis = null;
+      try {
+        if (!task.media.posterPath || !workspace.exists(task.media.posterPath)) throw processor.codedError("STORAGE_FAILED");
+        analysis = await processor.readFullPixels(task.media.posterPath, task.media.width, task.media.height);
+        if (token.cancelled) throw processor.codedError("CANCELLED");
+        var result = detector.analyzeRgba(analysis.imageData.data, analysis.width, analysis.height, { includeMask: true });
+        stroke = {
+          taskId: task.id,
+          analysisWidth: analysis.width,
+          analysisHeight: analysis.height,
+          strokeMask: result.strokeMask
+        };
+        this._strokeCache = stroke;
+      } finally {
+        if (analysis) processor.releaseCanvas(analysis);
+      }
+    }
+    if (token.cancelled) throw processor.codedError("CANCELLED");
+    var timeline = maskCore.buildTimedHoleMasks(version, {
+      width: task.media.width,
+      height: task.media.height,
+      analysisWidth: stroke.analysisWidth,
+      analysisHeight: stroke.analysisHeight,
+      strokeMask: stroke.strokeMask
+    }, task.media.durationSec);
+    if (!timeline.segments.length) throw processor.codedError("NO_CONFIRMED_REGION");
+    var limit = task.media.width * task.media.height * POLICY.limits.maxRepairAreaRatio;
+    for (var i = 0; i < timeline.segments.length; i++) {
+      if (timeline.segments[i].count > limit) throw processor.codedError("REGION_TOO_LARGE");
+    }
+    return timeline.segments;
   },
 
   updateProgress: function (token, percent, title, detail) {
@@ -915,7 +1023,7 @@ Page({
     var outPath = "";
     try {
       this.updateProgress(token, 2, "准备逐帧修复", "只处理确认过的固定位置，所有帧都在本机处理。");
-      var hole = await this.prepareHoleMask(task, token);
+      var maskTimeline = await this.prepareVideoHoleTimeline(task, token);
       if (token.cancelled) throw processor.codedError("CANCELLED");
       outPath = workspace.taskDir(task.id) + "/result.mp4";
       var self = this;
@@ -926,7 +1034,7 @@ Page({
         height: task.media.height,
         durationSec: task.media.durationSec,
         fps: task.media.fps,
-        holeMask: hole.mask,
+        maskTimeline: maskTimeline,
         relaxIterations: POLICY.inpainter.relaxIterations,
         outPath: outPath,
         shouldCancel: function () { return token.cancelled; },
@@ -1000,6 +1108,62 @@ Page({
     // testing still maps the finger to the correct normalized point after
     // the page has scrolled.
     this.measureStage();
+  },
+
+  onPickPreviewTime: function (event) {
+    var task = this._active;
+    if (!task || task.state !== "review" || task.media.type !== "video") return;
+    var sec = Number(event.currentTarget.dataset.sec);
+    if (!Number.isFinite(sec)) return;
+    this._reviewTimeSec = sec;
+    this.renderTask(task);
+  },
+
+  onRangeBlur: function (event) {
+    var task = this._active;
+    if (!task || task.state !== "review" || task.media.type !== "video") return;
+    var id = event.currentTarget.dataset.id;
+    var field = event.currentTarget.dataset.field;
+    var rawValue = event.detail && event.detail.value;
+    var value = Number(rawValue);
+    var version = maskCore.findVersion(task.masks || [], task.currentMaskId);
+    var region = version && version.regions.filter(function (item) { return item.id === id; })[0];
+    if (!region) return;
+    var duration = Number(task.media.durationSec) || 0;
+    var range = timelineCore.regionRange(region, duration);
+    if (!Number.isFinite(value) || rawValue === "") {
+      wx.showToast({ title: "请输入数字秒数", icon: "none" });
+      this.renderTask(task);
+      return;
+    }
+    var start = field === "start" ? value : range.startSec;
+    var end = field === "end" ? value : range.endSec;
+    start = Math.round(start * 10) / 10;
+    end = Math.round(end * 10) / 10;
+    if (start < 0 || end > duration + 0.05 || end - start < 0.1) {
+      wx.showToast({ title: "需要 0 ≤ 开始 < 结束 ≤ " + formatSeconds(duration) + " 秒", icon: "none" });
+      this.renderTask(task);
+      return;
+    }
+    start = Math.max(0, Math.min(duration, start));
+    end = Math.max(0, Math.min(duration, end));
+    if (start === range.startSec && end === range.endSec) {
+      this.renderTask(task);
+      return;
+    }
+    var result = maskCore.updateRegionTimeRange(task.masks, task.currentMaskId, id, start, end, Date.now());
+    if (!result) {
+      wx.showToast({ title: "时间范围没有保存，请重试", icon: "none" });
+      this.renderTask(task);
+      return;
+    }
+    task.masks = result.versions;
+    task.currentMaskId = result.version.id;
+    task.classification = maskCore.classification(result.version);
+    task.updatedAt = Date.now();
+    this._active = task;
+    workspace.saveTask(task);
+    this.renderTask(task);
   },
 
   onPageScroll: function () {
@@ -1126,9 +1290,14 @@ Page({
     var task = this._active;
     if (!task || task.state !== "review") return;
     var now = Date.now();
-    var result = type === "add"
-      ? maskCore.addUserRegion(task.masks, task.currentMaskId, value, now)
-      : maskCore.removeRegion(task.masks, task.currentMaskId, value, now);
+    var result;
+    if (type === "add") {
+      result = task.media.type === "video"
+        ? maskCore.addUserRegion(task.masks, task.currentMaskId, value, now, { startSec: 0, endSec: task.media.durationSec })
+        : maskCore.addUserRegion(task.masks, task.currentMaskId, value, now);
+    } else {
+      result = maskCore.removeRegion(task.masks, task.currentMaskId, value, now);
+    }
     if (!result) {
       this.setData({ draftStyle: "" });
       return;
@@ -1207,6 +1376,7 @@ Page({
     this._saving = false;
     this._starting = false;
     this._strokeCache = null;
+    this._reviewTimeSec = null;
     this._dragStart = null;
     this._lastDragPoint = null;
     this._removeStart = null;
@@ -1237,7 +1407,11 @@ Page({
       task.masks = [];
       task.currentMaskId = "";
       task.classification = "auto";
-      if (task.media.type === "video") task.media.posterPath = "";
+      if (task.media.type === "video") {
+        task.media.posterPath = "";
+        task.media.previewFrames = [];
+        this._reviewTimeSec = null;
+      }
       this._strokeCache = null;
       workspace.saveTask(task);
       this.renderTask(task);

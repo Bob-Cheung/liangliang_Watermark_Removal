@@ -142,9 +142,46 @@ async function waitForData(mp, predicate, timeoutMs, label) {
     assert.equal(state.data.view, "review", "mock detection failed: " + state.data.errorMessage);
     assert.equal(state.data.isVideo, true);
     assert.ok(state.data.regionCount >= 1, "the owned frame should yield one automatic region");
-    assert.match(state.data.sourceUrl, /poster\.png$/);
+    assert.match(state.data.sourceUrl, /preview-\d+\.png$/);
+    assert.equal(state.data.videoTimeChips.length, 2);
+    assert.equal(state.data.regionRanges.length, 1);
+    assert.deepEqual([state.data.regionRanges[0].startText, state.data.regionRanges[0].endText], ["0", "1"]);
     await mp.screenshot({ path: path.join(EVIDENCE, "video-mock-review.png") });
     record("video sampled-frame review uses real detector and keeps the video flag", "regions=" + state.data.regionCount);
+
+    const activePreviewSec = state.data.videoTimeChips[state.data.videoTimeChips.length - 1].timeSec;
+    await mp.evaluate((sec) => getCurrentPages().slice(-1)[0].onPickPreviewTime({ currentTarget: { dataset: { sec } } }), activePreviewSec);
+    state = await waitForData(mp, (d) => Math.abs(d.reviewTimeSec - activePreviewSec) < 0.001, 2000, "last reference time");
+    assert.equal(state.data.boxes.length, 1);
+    assert.equal(state.data.videoTimeChips.filter((chip) => chip.selected)[0].timeSec, activePreviewSec);
+    record("switching the reference time updates active boxes", activePreviewSec + "s");
+
+    await mp.evaluate(() => {
+      const p = getCurrentPages().slice(-1)[0];
+      let id = p.data.regionRanges[0].id;
+      p.onRangeBlur({ currentTarget: { dataset: { id, field: "start" } }, detail: { value: "0.2" } });
+      id = p.data.regionRanges[0].id;
+      p.onRangeBlur({ currentTarget: { dataset: { id, field: "end" } }, detail: { value: "0.9" } });
+      return true;
+    });
+    state = await waitForData(mp, (d) => d.regionRanges[0].startText === "0.2" && d.regionRanges[0].endText === "0.9", 2000, "edited time range");
+    assert.equal(state.data.boxes.length, 1, "the last reference time is inside 0.2–0.9");
+    const timedTask = await mp.evaluate(() => {
+      const t = wx.getStorageSync("jingyin.task.v1");
+      const v = t.masks.filter((item) => item.id === t.currentMaskId)[0];
+      return { versionCount: t.masks.length, change: v.change, startSec: v.regions[0].startSec, endSec: v.regions[0].endSec };
+    });
+    assert.equal(timedTask.versionCount, 3);
+    assert.equal(timedTask.change, "user-time");
+    assert.deepEqual([timedTask.startSec, timedTask.endSec], [0.2, 0.9]);
+    record("editing start/end seconds creates a new timed mask version", "0.2–0.9s");
+
+    await mp.evaluate(() => getCurrentPages().slice(-1)[0].onPickPreviewTime({ currentTarget: { dataset: { sec: 0 } } }));
+    state = await waitForData(mp, (d) => d.reviewTimeSec === 0, 2000, "reference time 0");
+    assert.equal(state.data.boxes.length, 0, "0s is outside the edited active range");
+    record("a clean time outside the active range shows no repair box");
+    await mp.evaluate((sec) => getCurrentPages().slice(-1)[0].onPickPreviewTime({ currentTarget: { dataset: { sec } } }), activePreviewSec);
+    state = await waitForData(mp, (d) => Math.abs(d.reviewTimeSec - activePreviewSec) < 0.001, 2000, "back to active reference");
 
     await (await state.page.$(".confirm-btn")).tap();
     state = await waitForData(mp, (d) => d.view === "ready" || d.view === "failed", 45000, "mock video processing done");
@@ -167,7 +204,7 @@ async function waitForData(mp, predicate, timeoutMs, label) {
     assert.deepEqual(mock.tracks, ["video", "audio"]);
     assert.ok(mock.decoderStarts >= 2 && mock.decoderStops >= 2);
     await mp.screenshot({ path: path.join(EVIDENCE, "video-mock-ready.png") });
-    record("mock video process repaired all frames, recorded via WebGL, merged audio and validated output", "frames=" + mock.recorderFrames);
+    record("mock video process applied the timed mask per frame, recorded via WebGL, merged audio and validated output", "frames=" + mock.recorderFrames);
 
     await (await state.page.$(".btn.primary")).tap();
     state = await waitForData(mp, (d) => d.view === "saved", 5000, "mock video saved");
