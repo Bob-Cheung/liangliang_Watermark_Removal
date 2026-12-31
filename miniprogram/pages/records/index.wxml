@@ -9,7 +9,7 @@
     <view class="empty-orbit"><view class="empty-mark">无</view></view>
     <text class="empty-title">还没有处理记录</text>
     <text class="empty-copy">保存、取消或放弃一次任务后，这里才会出现一条简短摘要。\n处理记录最多保留约 30 天。</text>
-    <button class="btn primary empty-btn" bindtap="onGoHome">回到工作室</button>
+    <button class="btn primary empty-btn" bindtap="onGoHome">回到亮亮工作室</button>
   </view>
 
   <block wx:else>

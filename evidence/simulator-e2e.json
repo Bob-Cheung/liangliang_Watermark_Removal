@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-31T01:47:05.165Z",
+  "generatedAt": "2026-12-31T02:31:00.596Z",
   "environment": "WeChat DevTools 2.02.2612020 / base library 3.18.3 / devtools simulator; album save success is API-stubbed because DevTools has no real album in automation",
   "ok": true,
   "steps": [
@@ -61,7 +61,7 @@
     {
       "name": "end-side repair returns a validated 1280x853 PNG",
       "ok": true,
-      "detail": "bytes=893933 elapsedMs=625"
+      "detail": "bytes=893933 elapsedMs=671"
     },
     {
       "name": "result can toggle to the original for comparison",
