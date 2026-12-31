@@ -1,0 +1,16 @@
+{
+  "pages": [
+    "pages/index/index",
+    "pages/records/index",
+    "pages/settings/index"
+  ],
+  "window": {
+    "navigationBarTitleText": "净印",
+    "navigationBarBackgroundColor": "#F4F0E5",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#F4F0E5",
+    "backgroundTextStyle": "dark"
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}

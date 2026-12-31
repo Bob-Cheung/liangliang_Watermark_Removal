@@ -1,0 +1,19 @@
+# Local dependencies (dev/test only; not part of the mini program package)
+node_modules/
+
+# Local machine and developer-tool files
+project.private.config.json
+.idea/
+.vscode/
+*.local
+
+# User-provided/local QA material
+zl-test/
+
+# Harness/runtime scratch
+.ptc-*
+*.tmp
+
+# OS/editor noise
+.DS_Store
+Thumbs.db

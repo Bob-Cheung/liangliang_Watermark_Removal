@@ -1,0 +1,87 @@
+<view class="settings-page">
+  <view class="set-head">
+    <text class="eyebrow">PRIVACY & TRUST</text>
+    <text class="set-title">你的素材，\n只属于你的手机。</text>
+    <text class="set-copy">净印首版不设账号，不连接素材云端，也没有“失败后自动上传”的开关。</text>
+  </view>
+
+  <view class="promise-card">
+    <view class="promise-mark">只</view>
+    <view class="promise-copy">
+      <text class="promise-title">只在端侧读取和修复</text>
+      <text class="promise-sub">原片、遮罩、水印位置和成片都留在本机；没有云端素材或任务接口。</text>
+    </view>
+  </view>
+
+  <view class="set-section-title">匿名诊断</view>
+  <view class="set-card">
+    <view class="switch-row">
+      <view class="switch-copy">
+        <text class="row-title">帮助改进端侧体验</text>
+        <text class="row-desc">只包括机型、微信/系统/小程序版本、阶段耗时、错误码和成败；不包含素材、文件名、遮罩或水印位置。</text>
+      </view>
+      <switch checked="{{diagnosticsEnabled}}" color="#173a30" bindchange="onToggleDiagnostics"></switch>
+    </view>
+    <view class="diag-note {{diagnosticsEnabled ? 'on' : ''}}">
+      <view class="diag-dot"></view>
+      <text wx:if="{{!diagnosticsEnabled}}">当前已关闭，不会采集或上报诊断事件。</text>
+      <text wx:elif="{{hasRemoteDiag}}">已开启。仅发送白名单中的匿名设备、版本、耗时、错误码与成败字段。</text>
+      <text wx:else>当前构建尚未配置接收地址。开启后数据只保存在本机（已有 {{queued}} 条），不会发送到服务器。</text>
+    </view>
+  </view>
+
+  <view class="set-section-title">首版能做什么</view>
+  <view class="set-card">
+    <view class="info-row">
+      <text class="info-label">素材</text>
+      <text class="info-value">仅图片：JPG / PNG / WebP，≤ {{maxSizeText}}，长边 ≤ {{maxEdgeText}}px。</text>
+    </view>
+    <view class="info-row">
+      <text class="info-label">水印</text>
+      <text class="info-value">固定位置的文字或 Logo 词标，可单个或多个、半透明。不处理移动、动画、满屏平铺、随主体形变或与画面融合的水印。</text>
+    </view>
+    <view class="info-row">
+      <text class="info-label">成片</text>
+      <text class="info-value">保持原分辨率，导出为 PNG，不添加可见标识；只修复你确认过的区域。</text>
+    </view>
+    <view class="info-row">
+      <text class="info-label">短视频</text>
+      <text class="info-value">端侧短视频修复仍在验证中，首版暂不开放，也不会转交云端处理。</text>
+    </view>
+  </view>
+
+  <view class="set-section-title">你可以使用的范围</view>
+  <view class="set-card">
+    <view class="info-row">
+      <text class="info-label">授权</text>
+      <text class="info-value">只处理本人创作或已获合法授权的素材。不提供去除平台版权标识、他人版权水印或规避技术保护措施的用途。</text>
+    </view>
+    <view class="info-row">
+      <text class="info-label">端侧验证</text>
+      <text class="info-value">当前构建已在微信开发者工具中走通；真实 iOS / Android 机型的兼容性和耗时仍需真机验证。</text>
+    </view>
+  </view>
+
+  <view class="set-section-title">本机留存</view>
+  <view class="set-card">
+    <view class="info-row">
+      <text class="info-label">工作文件</text>
+      <text class="info-value">保存成功、取消或放弃后立即清理；最长不超过 24 小时。未运行的清理会在下次启动补做。</text>
+    </view>
+    <view class="info-row">
+      <text class="info-label">任务摘要</text>
+      <text class="info-value">约 30 天。只有媒体类型、输入规格、耗时、成败等字段，不含画面、原文件名、遮罩或水印位置，可在记录页一键清空。</text>
+    </view>
+    <view class="info-row">
+      <text class="info-label">相册成片</text>
+      <text class="info-value">只在你主动保存时写入；导出会去除 GPS 等非必要 EXIF。相册里的副本由你管理，不受小程序清理影响。</text>
+    </view>
+  </view>
+
+  <view class="version-card">
+    <text class="version-title">净印 JINGYIN · {{version}}</text>
+    <text class="version-line">策略 {{policyId}}</text>
+    <text class="version-line">验证环境：{{validatedOn}}</text>
+    <text class="version-foot">本地处理，不拿你的画面换取便利。</text>
+  </view>
+</view>

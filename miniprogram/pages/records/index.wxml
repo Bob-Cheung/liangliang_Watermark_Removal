@@ -1,0 +1,47 @@
+<view class="records-page">
+  <view class="rec-head">
+    <text class="eyebrow">LOCAL HISTORY</text>
+    <text class="rec-title">只留结果，\n不留画面。</text>
+    <text class="rec-copy">这里保存的是不含画面的任务摘要。没有原片、缩略图、原文件名、遮罩，也没有水印位置。</text>
+  </view>
+
+  <view wx:if="{{!count}}" class="empty-card">
+    <view class="empty-orbit"><view class="empty-mark">无</view></view>
+    <text class="empty-title">还没有处理记录</text>
+    <text class="empty-copy">保存、取消或放弃一次任务后，这里才会出现一条简短摘要。\n处理记录最多保留约 30 天。</text>
+    <button class="btn primary empty-btn" bindtap="onGoHome">回到工作室</button>
+  </view>
+
+  <block wx:else>
+    <view class="rec-meta">
+      <text>{{count}} 条摘要</text>
+      <text class="meta-quiet">不含任何画面</text>
+    </view>
+    <view class="rec-list">
+      <view class="rec-item" wx:for="{{items}}" wx:key="id">
+        <view class="rec-top">
+          <view class="rec-outcome {{item.outcome === 'saved' ? 'good' : 'quiet'}}">{{item.outcomeText}}</view>
+          <text class="rec-time">{{item.timeText}}</text>
+        </view>
+        <text class="rec-spec">{{item.specText}}</text>
+        <text class="rec-detail">耗时 {{item.durationText}} · {{item.outcome === 'saved' ? item.classificationText : '未保存'}}</text>
+      </view>
+    </view>
+
+    <view wx:if="{{!confirmingClear}}">
+      <button class="btn danger-outline clear-btn" bindtap="onRequestClear">清空全部记录</button>
+    </view>
+    <view wx:else class="clear-confirm">
+      <text class="clear-copy">清空后无法恢复。相册里的成片不会受影响。</text>
+      <view class="clear-actions">
+        <view class="clear-cancel" bindtap="onCancelClear">先不清</view>
+        <view class="clear-confirm-btn" bindtap="onConfirmClear">确认清空</view>
+      </view>
+    </view>
+  </block>
+
+  <view class="rec-foot">
+    <text>工作文件在保存成功、取消或 24 小时后清理。</text>
+    <text>相册里的副本由你管理，不随记录清空而删除。</text>
+  </view>
+</view>

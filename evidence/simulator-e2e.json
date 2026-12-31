@@ -1,0 +1,135 @@
+{
+  "generatedAt": "2026-12-31T01:47:05.165Z",
+  "environment": "WeChat DevTools 2.02.2612020 / base library 3.18.3 / devtools simulator; album save success is API-stubbed because DevTools has no real album in automation",
+  "ok": true,
+  "steps": [
+    {
+      "name": "fresh home is empty without prior authorization",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "selection is blocked until the rights acknowledgement is given",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "rights acknowledgement persists locally",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "watermark-free control yields zero regions and disabled confirmation",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "cancelling from review clears the task and working file",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "drag adds a user rectangle as a new mask version",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "a real touch on an automatic green region in exclude mode removes only that region",
+      "ok": true,
+      "detail": "drag guard also verified"
+    },
+    {
+      "name": "undo returns to the exact automatic version without mutating history",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "cancel after edits still removes all working files",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "backgrounding during repair marks the task interrupted, never successful",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "interrupted repair can return to mask review",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "end-side repair returns a validated 1280x853 PNG",
+      "ok": true,
+      "detail": "bytes=893933 elapsedMs=625"
+    },
+    {
+      "name": "result can toggle to the original for comparison",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "undo invalidates the generated result and returns to review",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "repair can be re-run after undo",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "a hung simulator save callback is shown as a recoverable save failure",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "album permission denial is explained and keeps the result for retry",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "successful save clears work files and leaves only a sanitized summary",
+      "ok": true,
+      "detail": "saved count=3"
+    },
+    {
+      "name": "saved view can return to the home workbench",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "records list shows only sanitized summaries and clears on confirmation",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "diagnostics queue contains only allow-listed anonymous event fields",
+      "ok": true,
+      "detail": "events=detect_ok,repair_ok"
+    },
+    {
+      "name": "missed 24h expiry is swept on next launch and summarized as expired",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "turning diagnostics off clears its local queue",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no network API was invoked across select, detect, edit, repair, save and navigation",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no uncaught app exception was observed",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "consoleLogCount": 0,
+  "exceptionCount": 0,
+  "exceptions": []
+}

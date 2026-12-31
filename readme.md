@@ -1,0 +1,132 @@
+# 净印 JINGYIN
+
+**微信小程序 · 端侧图片去水印 · 开发环境图片验证版**
+
+净印是一款在手机本地完成图片去水印的微信小程序：选一张自己创作或已获授权的图片，自动标出固定位置的文字/Logo 水印，由用户确认、补画或排除修复区域，再在端侧修复背景，对照原图并主动保存到相册。**免费、免登录、素材不上传、不依赖云端服务。**
+
+> **当前状态：开发环境图片验证版，不是可直接发布的完整版本。**
+> 图片主流程已在微信开发者工具中编译、运行并验证；短视频端侧修复尚未开放，修复引擎是本地扩散补全（不是神经网络生成模型），真实 Android / iPhone、真实相册保存成功和人工盲评门槛仍待验证。详见 [验证报告](docs/validation-report.md)。
+
+## 界面截图
+
+以下截图来自微信开发者工具中实际运行的小程序界面（235×507），示例素材由项目脚本生成。点击图片可查看原图。
+
+<table>
+  <tr>
+    <td align="center"><a href="docs/screenshots/01-home.png"><img src="docs/screenshots/01-home.png" width="235" alt="净印首页"></a><br><sub>首页：授权确认、选图与示例</sub></td>
+    <td align="center"><a href="docs/screenshots/02-review.png"><img src="docs/screenshots/02-review.png" width="235" alt="区域确认"></a><br><sub>区域确认：补画、排除、撤回</sub></td>
+    <td align="center"><a href="docs/screenshots/03-result.png"><img src="docs/screenshots/03-result.png" width="235" alt="修复结果"></a><br><sub>修复完成：对照原图、撤销或保存</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="docs/screenshots/04-saved.png"><img src="docs/screenshots/04-saved.png" width="235" alt="保存成功"></a><br><sub>保存成功：工作文件已清理</sub></td>
+    <td align="center"><a href="docs/screenshots/05-records.png"><img src="docs/screenshots/05-records.png" width="235" alt="处理记录"></a><br><sub>处理记录：只留无画面摘要</sub></td>
+    <td align="center"><a href="docs/screenshots/06-settings.png"><img src="docs/screenshots/06-settings.png" width="235" alt="设置与说明"></a><br><sub>设置：隐私、能力范围与诊断开关</sub></td>
+  </tr>
+</table>
+
+<sub>其他界面截图：[无水印对照状态](docs/screenshots/07-no-watermark.png)、[程序生成的完整示例成片](evidence/e2e-ridge-result.png)。</sub>
+
+## 功能
+
+- **自动识别 + 人工兜底**：本机启发式检测固定位置的文字或 Logo 水印，支持多个区域和半透明叠加；用户无需预先圈选，可在确认页“补画漏检”“排除误检”“撤一步”。
+- **遮罩版本管理**：自动结果为只读版本，补画、排除都会生成新版本；撤销可回到之前的精确版本；最终采用纯自动还是人工修正会分开记录。
+- **端侧背景修复**：仅对确认后的水印笔画/补画区域做本地扩散补全，遮罩外像素不改动；不调用网络或云端推理。
+- **预览与保存**：修复后可切换原图对照、撤销成片重新调整；用户主动保存到相册。保存失败、权限拒绝或模拟器回调超时会保留结果，可重试。
+- **隐私优先**：无登录、无支付、无账号体系、无云端素材或任务接口；不上传原片、遮罩、成片或水印位置。
+- **本地留存规则**：工作文件在保存成功、取消/放弃或 24 小时后清理（下次启动补清）；任务摘要保留约 30 天，不含画面、原文件名、缩略图、遮罩或水印位置，可一键清空；相册成片由用户管理。
+- **匿名诊断**：默认关闭；开启后只允许机型/版本、阶段耗时、错误码、成败等白名单字段。当前没有配置远端接收地址，开启时只保存在本机、不发送。
+
+## 快速开始
+
+### 1. 打开项目
+
+1. 安装并登录 [微信开发者工具](https://developers.weixin.qq.com/miniprogram/dev/devtools/download.html)。
+2. 导入本仓库根目录；`project.config.json` 已指定 `miniprogramRoot: "miniprogram/"`。
+3. 如提示 AppID 无权限，用自己的小程序 AppID/测试号替换 `project.config.json` 的 `appid`，或在开发者工具中重新选择 AppID。
+4. 建议基础库 **3.18.3**（本项目验证版本；最低要求 2.16.1）。本项目是原生小程序，**运行时不需要 `npm install` 或构建步骤**。
+5. 点击“编译”。模拟器打开首页后即可体验。
+
+### 2. 使用流程
+
+1. 首页先点选“只去除你有权处理的水印”，确认素材为本人创作或已获合法授权。
+2. 点“选择图片”，或在示例卡片中点“晨雾山谷 / 潮汐手帖”体验。
+3. 自动识别完成后查看绿色区域：
+   - **补画漏检**：点按后在照片上按住拖动，框出漏掉的水印区域。
+   - **排除误检**：点按后在照片上点一下绿色区域（拖动超过阈值不会误删）。
+   - **撤一步**：撤回上一次区域调整。
+4. 点“确认并开始修复”。处理中保持在小程序内；切后台或锁屏会中断本次处理，可回来后重试或取消。
+5. 在结果页切换“修复后 / 原始图片”对照；可“撤销成片”重新调整，或点“保存到相册”。
+6. 保存成功后工作文件被清理，只留下不含画面的处理摘要；可在首页或记录页查看/清空。
+
+> 保存到相册首次会申请系统相册权限。微信开发者工具模拟器没有真实相册，自动化中以运行时回调 stub 验证成功分支；失败/拒绝后的界面分支可直接复现。
+
+## 首版支持范围
+
+| 项目 | 当前实际支持 |
+|---|---|
+| 素材 | **仅静态图片**：JPG / PNG / WebP，单张 ≤20MB，边长 64–4096px |
+| 水印 | 固定位置的文字 / Logo 词标，单个或多个、半透明；不支持移动、动画、满屏平铺、随主体形变或与画面融合的水印 |
+| 使用范围 | 本人创作或已获合法授权的素材；不用于去除平台版权标识、他人版权水印或规避技术保护措施 |
+| 输出 | 保持原分辨率的 PNG；不添加可见标识；只修复经用户确认的遮罩区域 |
+| 任务 | 一次一个素材，前台逐项操作；不支持批量、后台或锁屏继续处理 |
+| 短视频 | **暂不开放**。端侧视频的候选链路和真机验证交接见 [video-poc-handoff.md](docs/video-poc-handoff.md) |
+| 实况图 Live Photo | 暂不支持完整保留实况效果。官方 `chooseMedia` 在基础库 3.19.1 起可读取封面与动态视频，但目前未找到仅靠小程序 API 配对写回实况照片的公开能力；详见验证报告 |
+| 其他 | 无登录、无支付/会员、无配额、无跨设备同步 |
+
+## 验证与测试
+
+| 检查 | 结果 | 证据 |
+|---|---|---|
+| `npm test` | **41 / 41 通过** | 状态机、遮罩版本/点选命中、策略边界、检测、修复、摘要脱敏、诊断白名单、过期清理、未启用的视频逐帧规划 |
+| `npm run e2e:simulator` | **25 / 25 步通过**，0 未处理异常 | [simulator-e2e.json](evidence/simulator-e2e.json) · [日志](evidence/simulator-e2e.log) |
+| `npm run benchmark` | 5 个水印合成样片检出、无水印对照 0 检出；遮罩外改动 0 | [benchmark-results.json](evidence/benchmark-results.json) |
+| `npm run audit:privacy` | 带 GPS EXIF 的 JPEG 经真实流程 → PNG 无 EXIF 残留 | [privacy-audit.json](evidence/privacy-audit.json) |
+| `npm run check:delivery` | 通过 | 无业务网络 API / cloud / web-view；小程序源码与资源约 477KB |
+| `npm run probe:video` | 模拟器明确拒绝 `MediaRecorder.start()` | [video-capability-probe.json](evidence/video-capability-probe.json) |
+
+`npm run e2e:simulator`、`npm run audit:privacy` 会清空模拟器里的测试数据并需要已由开发者工具打开的自动化端口 `9427`；**不要对真实用户数据运行**。Node 仅用于测试和构建辅助，运行时没有 npm 依赖。
+
+```powershell
+npm install
+npm test
+npm run benchmark
+npm run check:delivery
+npm run e2e:simulator   # 需要微信开发者工具自动化端口 9427
+npm run audit:privacy
+npm run probe:video
+```
+
+更完整的证据、合成基准表、限制与发布前清单见 [docs/validation-report.md](docs/validation-report.md)。
+
+## 已知限制与后续
+
+- **短视频未完成**：需要真实 Android/iPhone 验证 `VideoDecoder → WebGL 渲染 → MediaRecorder → MediaContainer` 端侧链路；模拟器不支持 MediaRecorder，当前无可用真机。已准备未接入页面的逐帧遮罩复用模块与真机交接单。
+- **修复不是神经网络模型**：当前为本地扩散补全，高纹理背景可能可见柔化/涂抹；尚未冻结盲评“可用级”通过率与性能门槛。
+- **真机与真实相册待验证**：模拟器完成全部功能路径和失败分支；真实相册保存成功使用运行时 stub 验证，真机性能、发热、权限与相册元数据仍需实测。
+- **诊断远端未配置**：白名单与开关已实现，但 `POLICY.diagnostics.endpoint` 为空，不发送。
+- **4096px / 20MB 上限未压测**：目前验证过的合成示例最大约 1280×1353 级别。
+
+## 项目结构
+
+```text
+.
+├─ miniprogram/                 可运行的微信小程序
+│  ├─ pages/index/              工作室：首页/确认/修复/结果/保存/失败/中断/完成
+│  ├─ pages/records/            无画面处理记录
+│  ├─ pages/settings/           隐私、能力范围、诊断开关
+│  ├─ core/                     纯规则：策略、状态机、遮罩、检测、扩散修复、摘要、诊断
+│  ├─ services/                 画布、本地存储/清理、诊断运行时
+│  ├─ experimental/video/       未接入的候选视频逐帧模块
+│  └─ assets/demo/              程序生成的示例与无水印对照 QA 图
+├─ tests/                       41 个测试 + 程序生成的基准素材/真值
+├─ tools/                       基准生成/评估、模拟器 E2E、隐私审计、视频能力探测
+├─ evidence/                    测试记录、截图与结果图
+├─ docs/                        验证报告、视频 PoC 交接、README 截图
+├─ spec.md / plan.md / tasks.md 规格、实施计划、任务基线与执行状态快照
+├─ package.json / package-lock.json
+└─ project.config.json
+```
+
+## 许可
+
+仓库尚未声明开源许可证；在没有许可证前默认保留所有权利。若要公开分发、商用或允许他人复制修改，请先补充合适的 LICENSE。

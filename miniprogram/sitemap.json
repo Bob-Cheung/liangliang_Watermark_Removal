@@ -1,0 +1,9 @@
+{
+  "desc": "净印不使用搜索索引",
+  "rules": [
+    {
+      "action": "disallow",
+      "page": "*"
+    }
+  ]
+}

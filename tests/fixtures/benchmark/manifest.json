@@ -1,0 +1,153 @@
+{
+  "version": "1.0.0",
+  "note": "All artwork is procedurally generated. Watermarked inputs overlay owned text/wordmark artwork on the clean originals.",
+  "raster": {
+    "width": 1280,
+    "height": 960
+  },
+  "samples": [
+    {
+      "id": "ridge_text",
+      "group": "development-regression",
+      "expected": "watermarked",
+      "category": "image/text/single/semi-transparent/smooth",
+      "overlay": "山野手记",
+      "size": {
+        "width": 1440,
+        "height": 960
+      },
+      "boxes": [
+        {
+          "x": 1215,
+          "y": 859,
+          "w": 165,
+          "h": 41
+        }
+      ],
+      "clean": "ridge_text__clean.png",
+      "input": "ridge_text__input.png",
+      "inputSha256": "765ec0c42bcbf27c5df825b2eb8dd8de02e8cd02db477542e36ddaeb7e8badcc",
+      "cleanSha256": "572a0c9c595fc37786bab59bf07c448b15b6755e9609186c4f467e7c10c3c014",
+      "authorization": "procedurally generated for this project; owned test asset"
+    },
+    {
+      "id": "coast_text",
+      "group": "development-regression",
+      "expected": "watermarked",
+      "category": "image/text/single/portrait/medium",
+      "overlay": "潮汐手帖",
+      "size": {
+        "width": 1080,
+        "height": 1350
+      },
+      "boxes": [
+        {
+          "x": 69,
+          "y": 1212,
+          "w": 191,
+          "h": 46
+        }
+      ],
+      "clean": "coast_text__clean.png",
+      "input": "coast_text__input.png",
+      "inputSha256": "667ce489a5cabdb8f63789d1d497b7b46e17bf2f9473a6161b0c561bd014b779",
+      "cleanSha256": "953464d2130899986d8c23bae14b46ee7deb746ddb5a72b32f59823611023b64",
+      "authorization": "procedurally generated for this project; owned test asset"
+    },
+    {
+      "id": "atelier_multi",
+      "group": "development-regression",
+      "expected": "watermarked",
+      "category": "image/text/multiple/textured",
+      "overlay": "ATELIER 07 + 样张存档",
+      "size": {
+        "width": 1280,
+        "height": 960
+      },
+      "boxes": [
+        {
+          "x": 70,
+          "y": 81,
+          "w": 208,
+          "h": 29
+        },
+        {
+          "x": 1056,
+          "y": 843,
+          "w": 144,
+          "h": 35
+        }
+      ],
+      "clean": "atelier_multi__clean.png",
+      "input": "atelier_multi__input.png",
+      "inputSha256": "e37e53fc5c514a2882d5d5c515db52ebb375aa1387ef01cf28caca1677586e39",
+      "cleanSha256": "9c0558a88ce26246a1f505d1ee38364ec76d0dfc4637000d41b410fdea9836ce",
+      "authorization": "procedurally generated for this project; owned test asset"
+    },
+    {
+      "id": "ridge_logo",
+      "group": "development-regression",
+      "expected": "watermarked",
+      "category": "image/logo/wordmark/semi-transparent/smooth",
+      "overlay": "山野手记 wordmark",
+      "size": {
+        "width": 1440,
+        "height": 960
+      },
+      "boxes": [
+        {
+          "x": 1240,
+          "y": 858,
+          "w": 198,
+          "h": 65
+        }
+      ],
+      "clean": "ridge_logo__clean.png",
+      "input": "ridge_logo__input.png",
+      "inputSha256": "3dd0e67c92556499773ce44b16cf481e96979f58f2c425b546ce0f38d8a5c57d",
+      "cleanSha256": "572a0c9c595fc37786bab59bf07c448b15b6755e9609186c4f467e7c10c3c014",
+      "authorization": "procedurally generated for this project; owned test asset"
+    },
+    {
+      "id": "ridge_clean_control",
+      "group": "development-regression",
+      "expected": "clean",
+      "category": "image/control/no-watermark",
+      "overlay": null,
+      "size": {
+        "width": 1440,
+        "height": 960
+      },
+      "boxes": [],
+      "clean": "ridge_clean_control__clean.png",
+      "input": "ridge_clean_control__clean.png",
+      "inputSha256": "572a0c9c595fc37786bab59bf07c448b15b6755e9609186c4f467e7c10c3c014",
+      "cleanSha256": "572a0c9c595fc37786bab59bf07c448b15b6755e9609186c4f467e7c10c3c014",
+      "authorization": "procedurally generated for this project; owned test asset"
+    },
+    {
+      "id": "coast_low_opacity",
+      "group": "development-regression",
+      "expected": "watermarked-challenge",
+      "category": "image/text/single/low-opacity",
+      "overlay": "低透明度探索样张",
+      "size": {
+        "width": 1080,
+        "height": 1350
+      },
+      "boxes": [
+        {
+          "x": 72,
+          "y": 1185,
+          "w": 176,
+          "h": 43
+        }
+      ],
+      "clean": "coast_low_opacity__clean.png",
+      "input": "coast_low_opacity__input.png",
+      "inputSha256": "f2757095e58b5e0bbdd5d3ce7bd2ec35a45433df34d896390e467863159d81fd",
+      "cleanSha256": "953464d2130899986d8c23bae14b46ee7deb746ddb5a72b32f59823611023b64",
+      "authorization": "procedurally generated for this project; owned test asset"
+    }
+  ]
+}

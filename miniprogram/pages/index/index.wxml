@@ -1,0 +1,237 @@
+<view class="page">
+  <block wx:if="{{view === 'home'}}">
+    <view class="home">
+      <view class="topbar">
+        <view class="brand">
+          <view class="brand-mark">净</view>
+          <view class="brand-words">
+            <text class="brand-name">净印</text>
+            <text class="brand-en">JINGYIN</text>
+          </view>
+        </view>
+        <view class="top-links">
+          <navigator class="top-link" url="/pages/records/index" hover-class="none">记录<text wx:if="{{summaryCount}}" class="count-badge">{{summaryCount}}</text></navigator>
+          <navigator class="top-link" url="/pages/settings/index" hover-class="none">设置</navigator>
+        </view>
+      </view>
+
+      <view class="hero">
+        <view class="hero-sun"></view>
+        <view class="hero-ridge ridge-one"></view>
+        <view class="hero-ridge ridge-two"></view>
+        <text class="eyebrow">LOCAL IMAGE STUDIO</text>
+        <text class="hero-title">把水印，</text>
+        <text class="hero-title hero-title-second">留在过去。</text>
+        <text class="hero-copy">不上传，不注册。选一张图片，\n让修复只在你的手机里发生。</text>
+        <view class="trust-pill"><view class="trust-dot"></view><text>素材不出本机 · 端侧处理</text></view>
+      </view>
+
+      <view class="workbench">
+        <view class="workbench-top">
+          <text class="wb-kicker">开始修复</text>
+          <view class="wb-badge">本机运行</view>
+        </view>
+        <text class="wb-title">选一张图片，\n把干扰交给净印。</text>
+        <text class="wb-sub">自动标出可疑水印 → 由你确认 → 端侧修复。</text>
+        <button class="btn primary lime wb-main" bindtap="onChooseImage">选择图片 <text class="btn-arrow">↗</text></button>
+        <view class="demo-head"><text>没有素材？用一张示例试试</text></view>
+        <view class="demo-grid">
+          <view class="demo-card" wx:for="{{demos}}" wx:key="key" data-key="{{item.key}}" bindtap="onUseDemo" hover-class="demo-card-hover">
+            <image class="demo-img" src="{{item.src}}" mode="aspectFill"></image>
+            <view class="demo-shade"></view>
+            <view class="demo-words"><text class="demo-name">{{item.name}}</text><text class="demo-sub">{{item.sub}}</text></view>
+          </view>
+        </view>
+        <view class="wb-foot"><text>JPG / PNG / WebP · ≤ {{maxSizeText}} · 长边 ≤ {{maxEdgeText}}px</text></view>
+        <view class="wb-video-note"><view class="tiny-dot"></view><text>短视频端侧修复仍在验证中，首版先支持图片。</text></view>
+      </view>
+
+      <view class="home-notice" wx:if="{{homeNotice}}"><text class="notice-mark">i</text><text>{{homeNotice}}</text></view>
+
+      <view class="consent {{rightsAck ? 'checked' : ''}}" bindtap="onAcknowledge">
+        <view class="consent-check">{{rightsAck ? '✓' : ''}}</view>
+        <view class="consent-body">
+          <text class="consent-title">只去除你有权处理的水印</text>
+          <text class="consent-copy">我确认素材由本人创作或已获合法授权，只处理普通叠加水印，不尝试去除平台版权标识、他人版权水印或规避技术保护措施。</text>
+        </view>
+      </view>
+
+      <view class="home-section" wx:if="{{recentSummaries.length}}">
+        <view class="section-row">
+          <text class="section-title">最近处理</text>
+          <navigator class="text-link" url="/pages/records/index" hover-class="none">全部记录 ›</navigator>
+        </view>
+        <view class="history-list">
+          <view class="history-item" wx:for="{{recentSummaries}}" wx:key="id">
+            <view class="history-glyph {{item.outcome === 'saved' ? 'saved' : 'quiet'}}">图</view>
+            <view class="history-main">
+              <text class="history-title">{{item.outcomeText}}</text>
+              <text class="history-sub">{{item.specText}} · {{item.durationText}}</text>
+            </view>
+            <text class="history-time">{{item.timeText}}</text>
+          </view>
+        </view>
+      </view>
+
+      <view class="page-foot">
+        <text>免费 · 免登录 · 不上传原片</text>
+        <text>工作文件最长保留 24 小时，摘要最长保留约 30 天。</text>
+      </view>
+    </view>
+  </block>
+
+  <block wx:elif="{{view === 'detecting'}}">
+    <view class="flow">
+      <view class="flow-top">
+        <view class="step-chip">01 · 自动识别</view>
+        <view class="flow-link" bindtap="onCancelCurrent">取消</view>
+      </view>
+      <view class="flow-title-wrap">
+        <text class="flow-title">先找到它，\n再决定要不要修复。</text>
+        <text class="flow-copy">没有上传，也没有排队。这个画面只在本机被读取。</text>
+      </view>
+      <view class="photo-wrap">
+        <view class="photo-stage dark" style="width:{{photoW}}px;height:{{photoH}}px;">
+          <image class="photo" src="{{sourceUrl}}" mode="scaleToFill"></image>
+          <view class="scan-beam"></view>
+          <view class="stage-badge">端侧读取中</view>
+        </view>
+      </view>
+      <view class="task-strip">
+        <view class="pulse-dot"></view>
+        <view class="task-strip-copy">
+          <text class="task-strip-title">{{stageTitle}}</text>
+          <text class="task-strip-sub">{{stageDetail}}</text>
+        </view>
+      </view>
+    </view>
+  </block>
+
+  <block wx:elif="{{view === 'review'}}">
+    <view class="flow">
+      <view class="flow-top">
+        <view class="step-chip">02 · 确认区域</view>
+        <view class="flow-link" bindtap="onCancelCurrent">取消</view>
+      </view>
+      <view class="flow-title-wrap">
+        <text class="flow-title">{{regionCount ? '看看它标得准不准。' : '没有找到明确的水印。'}}</text>
+        <text class="flow-copy">{{hintText}}</text>
+      </view>
+      <view class="photo-wrap">
+        <view class="photo-stage review-stage" id="photoStage" style="width:{{photoW}}px;height:{{photoH}}px;">
+          <image class="photo" src="{{sourceUrl}}" mode="scaleToFill"></image>
+          <view class="mask-layer {{editMode}}" catchtouchstart="onMaskTouchStart" catchtouchmove="onMaskTouchMove" catchtouchend="onMaskTouchEnd" catchtouchcancel="onMaskTouchCancel">
+            <view wx:for="{{boxes}}" wx:key="id" class="mask-box {{item.isUser ? 'user-box' : 'auto-box'}}" style="{{item.style}}" data-id="{{item.id}}" catchtap="onRegionTap"></view>
+            <view wx:if="{{draftStyle}}" class="mask-box draft-box" style="{{draftStyle}}"></view>
+          </view>
+        </view>
+      </view>
+
+      <view class="tool-row">
+        <view class="tool-btn {{editMode === 'add' ? 'active' : ''}}" bindtap="onToggleAdd"><text class="tool-mark">＋</text><text>补画漏检</text></view>
+        <view class="tool-btn {{editMode === 'remove' ? 'active' : ''}}" bindtap="onToggleRemove"><text class="tool-mark">－</text><text>排除误检</text></view>
+        <view class="tool-btn {{canUndoMask ? '' : 'disabled'}}" bindtap="onUndoMask"><text class="tool-mark">↶</text><text>撤一步</text></view>
+      </view>
+      <view class="mode-note add-note" wx:if="{{editMode === 'add'}}">按住照片拖动，框住漏掉的水印；松手完成。</view>
+      <view class="mode-note remove-note" wx:elif="{{editMode === 'remove'}}">点一下照片上的绿色区域，将它从修复范围里排除。</view>
+      <view class="mode-note plain-note" wx:else>绿色区域将被修复 · {{maskStatus}} · 共 {{regionCount}} 处</view>
+
+      <button class="btn primary wide confirm-btn" bindtap="onConfirmRepair" disabled="{{!canConfirm}}">确认并开始修复</button>
+      <view class="under-button">确认之后，才开始改动画面。</view>
+      <view class="text-button replace-btn" bindtap="onCancelCurrent">换一张图片</view>
+    </view>
+  </block>
+
+  <block wx:elif="{{view === 'processing'}}">
+    <view class="flow">
+      <view class="flow-top">
+        <view class="step-chip">03 · 端侧修复</view>
+        <view class="flow-link {{cancelling ? 'disabled' : ''}}" bindtap="onCancelCurrent">{{cancelling ? '正在取消…' : '取消'}}</view>
+      </view>
+      <view class="flow-title-wrap">
+        <text class="flow-title">正在安安静静地\n把画面补回来。</text>
+        <text class="flow-copy">修复只发生在这台设备里，原片不会被改动。</text>
+      </view>
+      <view class="photo-wrap">
+        <view class="photo-stage dark" style="width:{{photoW}}px;height:{{photoH}}px;">
+          <image class="photo" src="{{sourceUrl}}" mode="scaleToFill"></image>
+          <view class="scan-beam slow"></view>
+          <view class="stage-badge">端侧修复中</view>
+        </view>
+      </view>
+      <view class="progress-card">
+        <view class="progress-head"><text class="progress-title">{{stageTitle}}</text><text class="progress-number">{{progress}}%</text></view>
+        <view class="progress-track"><view class="progress-fill" style="width:{{progress}}%;"></view></view>
+        <text class="progress-detail">{{stageDetail}}</text>
+      </view>
+      <view class="keep-awake"><view class="awake-dot"></view><text>请保持在小程序内。切到后台或锁屏会中断本次处理，回来之后可以重试。</text></view>
+    </view>
+  </block>
+
+  <block wx:elif="{{view === 'ready'}}">
+    <view class="flow">
+      <view class="flow-top">
+        <view class="step-chip done-chip">完成 · 可预览</view>
+        <view class="flow-link" bindtap="onCancelCurrent">放弃</view>
+      </view>
+      <view class="flow-title-wrap">
+        <text class="flow-title">水印，已经退场。</text>
+        <text class="flow-copy">{{maskStatus}} · 保持原分辨率。可以切换原图对照，再决定是否保存。</text>
+      </view>
+      <view class="compare-bar">
+        <view class="compare-opt {{!compareOriginal ? 'active' : ''}}" bindtap="onToggleOriginal">修复后</view>
+        <view class="compare-opt {{compareOriginal ? 'active' : ''}}" bindtap="onToggleOriginal">原始图片</view>
+      </view>
+      <view class="photo-wrap">
+        <view class="photo-stage result-stage" style="width:{{resultW}}px;height:{{resultH}}px;">
+          <image class="photo" src="{{compareOriginal ? sourceUrl : resultUrl}}" mode="scaleToFill"></image>
+          <view class="stage-badge">{{compareOriginal ? '原图 · 对照' : '修复后'}}</view>
+        </view>
+      </view>
+      <view class="save-error" wx:if="{{saveError}}">
+        <text class="save-error-text">{{saveError}}</text>
+        <view class="permission-link" wx:if="{{saveErrorCode === 'ALBUM_PERMISSION_DENIED'}}" bindtap="onOpenSettingsForPermission">打开设置</view>
+      </view>
+      <button class="btn primary wide" bindtap="onSaveToAlbum" disabled="{{saving}}">{{saving ? '正在保存到相册…' : '保存到相册'}}</button>
+      <view class="result-actions">
+        <view class="text-button" bindtap="onUndoResult">撤销成片</view>
+        <view class="action-divider"></view>
+        <view class="text-button quiet" bindtap="onCancelCurrent">放弃</view>
+      </view>
+      <text class="result-note">保存成功后，本机原片和临时文件会被清理，只留下不含画面的处理记录。撤销成片后可调整区域再修复。</text>
+    </view>
+  </block>
+
+  <block wx:elif="{{view === 'failed' || view === 'interrupted'}}">
+    <view class="flow status-flow">
+      <view class="status-icon {{view === 'interrupted' ? 'paused' : ''}}">{{view === 'interrupted' ? 'Ⅱ' : '!'}}</view>
+      <text class="eyebrow">A SMALL PAUSE</text>
+      <text class="flow-title center-title">{{failedTitle}}</text>
+      <text class="flow-copy center-copy">{{errorMessage}}</text>
+      <view class="status-actions">
+        <button class="btn primary wide" bindtap="onRetryCurrent">{{retryLabel}}</button>
+        <button wx:if="{{canAdjust}}" class="btn secondary wide" bindtap="onAdjustAfterFailure">返回调整区域</button>
+        <view class="text-button quiet" bindtap="onCancelCurrent">放弃并清理临时文件</view>
+      </view>
+      <view class="status-foot">没有上传，也不会改用云端处理。</view>
+    </view>
+  </block>
+
+  <block wx:elif="{{view === 'saved'}}">
+    <view class="flow status-flow saved-flow">
+      <view class="saved-sun"><view class="saved-check">✓</view></view>
+      <text class="eyebrow">SAVED TO ALBUM</text>
+      <text class="flow-title center-title">已经好好收进相册。</text>
+      <text class="flow-copy center-copy">原片与临时文件已从小程序工作区清理。相册里的这张成片，由你保管。</text>
+      <view class="saved-card">
+        <view class="saved-line"><view class="saved-bullet"></view><text>只保留不含画面的处理摘要</text></view>
+        <view class="saved-line"><view class="saved-bullet"></view><text>摘要约 30 天后自动清理，也可手动清空</text></view>
+        <view class="saved-line"><view class="saved-bullet"></view><text>相册里的副本不受小程序清理影响</text></view>
+      </view>
+      <view class="saved-actions">
+        <button class="btn primary wide" bindtap="onFinishSaved">再处理一张</button>
+        <view class="text-button" bindtap="onOpenRecordsFromSaved">查看处理记录</view>
+      </view>
+    </view>
+  </block>
+</view>

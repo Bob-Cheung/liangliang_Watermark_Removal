@@ -1,0 +1,36 @@
+{
+  "generatedAt": "2026-12-30T09:43:22.252Z",
+  "note": "Simulator capability probe only. The developer tools return a debug-stub rejection for MediaRecorder.start; real Android/iPhone video testing is still required.",
+  "platform": "devtools",
+  "model": "iPhone 12/13 (Pro)",
+  "brand": "devtools",
+  "system": "",
+  "sdkVersion": "3.18.3",
+  "wechatVersion": "8.0.5",
+  "apis": {
+    "createVideoDecoder": "function",
+    "createMediaRecorder": "function",
+    "createMediaContainer": "function",
+    "createOffscreenCanvas": "function"
+  },
+  "canIUse": {
+    "decoder": true,
+    "recorder": true,
+    "container": true
+  },
+  "probe": {
+    "events": [
+      {
+        "type": "start-rejected",
+        "message": "开发者工具暂时不支持此 API 调试，请使用真机进行开发"
+      },
+      {
+        "type": "destroyed"
+      }
+    ],
+    "webgl": true,
+    "webglContext": true,
+    "recorderCreated": true,
+    "startReturnsPromise": true
+  }
+}

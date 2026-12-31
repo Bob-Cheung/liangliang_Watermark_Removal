@@ -1,0 +1,17 @@
+page {
+  background: #f4f0e5;
+  color: #172b24;
+}
+
+view,
+text,
+button,
+image,
+navigator,
+switch {
+  box-sizing: border-box;
+}
+
+button {
+  font-family: inherit;
+}
