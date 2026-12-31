@@ -1,11 +1,11 @@
 /**
- * Experimental, platform-independent video frame planning helpers.
+ * Platform-independent video frame planning helpers used by the gated video
+ * service. The UI only enables video on a compatible real device; DevTools is
+ * explicitly gated because its MediaRecorder is a debug stub.
  *
- * This module is NOT wired into the first-release UI. It exists so the video
- * PoC can reuse the image mask/inpaint core without locking unverified
- * MediaRecorder behavior into product code. A real-device PoC must still prove
- * VideoDecoder RGBA output, WebGL recording and MediaContainer audio merging
- * before `POLICY.video.enabled` may become true.
+ * A real-device PoC must still prove VideoDecoder RGBA output, MediaRecorder
+ * frame pacing and MediaContainer audio merging. The pure helpers here are
+ * covered by tests even though real encoding is not yet validated.
  */
 
 var inpaint = require("../../core/inpaint");

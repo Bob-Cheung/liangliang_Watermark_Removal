@@ -1,0 +1,34 @@
+{
+  "generatedAt": "2026-12-31T09:59:20.412Z",
+  "type": "mock-platform-adapter-integration-test",
+  "note": "NOT real video encoding. VideoDecoder/MediaRecorder/MediaContainer/save were stubbed in simulator memory. The page state machine, detector, inpaint, real WebGL1 renderer and storage ran in the app.",
+  "ok": true,
+  "exceptionCount": 0,
+  "steps": [
+    {
+      "name": "video entry becomes enabled with mock real-device capability",
+      "ok": true,
+      "detail": "entryTag=保留原声"
+    },
+    {
+      "name": "video sampled-frame review uses real detector and keeps the video flag",
+      "ok": true,
+      "detail": "regions=1"
+    },
+    {
+      "name": "mock video process repaired all frames, recorded via WebGL, merged audio and validated output",
+      "ok": true,
+      "detail": "frames=25"
+    },
+    {
+      "name": "mock video save uses saveVideoToPhotosAlbum and leaves only a video summary",
+      "ok": true,
+      "detail": "summary mediaType=video"
+    },
+    {
+      "name": "mock adapters restored and simulator test state cleaned",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

@@ -20,10 +20,32 @@ test("rejects over-limit, under-limit and unsupported formats before processing"
   assert.equal(policy.validateImage({ width: 0, height: 1, sizeBytes: 1, format: "jpeg" }).ok, false);
 });
 
-test("video is deferred and never enabled implicitly", () => {
-  assert.equal(P.video.enabled, false);
-  assert.equal(P.video.reason, "VIDEO_DEFERRED");
+test("video policy is the accepted short-clip envelope and keeps audio", () => {
+  assert.equal(P.video.enabled, true);
+  assert.equal(P.video.preserveAudio, true);
+  assert.equal(P.video.maxEdge, 1280);
+  assert.equal(P.video.minDurationSec, 1);
+  assert.equal(P.video.maxDurationSec, 15);
+  assert.equal(P.video.maxFps, 30);
+  assert.equal(P.video.maxBytes, 60 * 1024 * 1024);
+  assert.deepEqual(P.video.formats, ["mp4"]);
   assert.ok(P.image.enabled);
+});
+
+test("video validation accepts exact bounds and rejects unsupported clips with stable codes", () => {
+  const base = { width: 1280, height: 720, durationSec: 10, sizeBytes: 10 * 1024 * 1024, format: "video/mp4", fps: 30 };
+  assert.deepEqual(policy.validateVideo(base), { ok: true });
+  assert.deepEqual(policy.validateVideo(Object.assign({}, base, { width: 720, height: 1280, durationSec: 1, sizeBytes: P.video.maxBytes })), { ok: true });
+  const code = (patch) => policy.validateVideo(Object.assign({}, base, patch)).errorCode;
+  assert.equal(code({ format: "mov" }), "VIDEO_FORMAT_UNSUPPORTED");
+  assert.equal(code({ durationSec: 0.9 }), "VIDEO_TOO_SHORT");
+  assert.equal(code({ durationSec: 15.1 }), "VIDEO_TOO_LONG");
+  assert.equal(code({ sizeBytes: P.video.maxBytes + 1 }), "VIDEO_TOO_LARGE");
+  assert.equal(code({ width: 1282, height: 720 }), "VIDEO_DIMENSION_TOO_LARGE");
+  assert.equal(code({ width: 1280, height: 62 }), "VIDEO_TOO_SMALL");
+  assert.equal(code({ width: 1279, height: 720 }), "VIDEO_ODD_DIMENSIONS");
+  assert.equal(code({ fps: 31 }), "VIDEO_FPS_TOO_HIGH");
+  assert.equal(policy.validateVideo(Object.assign({}, base, { durationSec: 0 })).errorCode, "VIDEO_DECODE_FAILED");
 });
 
 test("policy records the validation boundary", () => {
@@ -38,4 +60,6 @@ test("minimum base-library comparison works", () => {
   assert.equal(policy.supportsCanvas("3.18.3"), true);
   assert.equal(policy.supportsCanvas("2.16.1"), true);
   assert.equal(policy.supportsCanvas("2.16.0"), false);
+  assert.equal(policy.supportsVideo("2.16.1"), true);
+  assert.equal(policy.supportsVideo("2.16.0"), false);
 });

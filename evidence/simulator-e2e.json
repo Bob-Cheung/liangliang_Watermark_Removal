@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-31T02:31:00.596Z",
+  "generatedAt": "2026-12-31T09:59:06.301Z",
   "environment": "WeChat DevTools 2.02.2612020 / base library 3.18.3 / devtools simulator; album save success is API-stubbed because DevTools has no real album in automation",
   "ok": true,
   "steps": [
@@ -15,6 +15,11 @@
     },
     {
       "name": "rights acknowledgement persists locally",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "video entry is visible but gated with a real-device explanation in DevTools",
       "ok": true,
       "detail": ""
     },
@@ -61,7 +66,7 @@
     {
       "name": "end-side repair returns a validated 1280x853 PNG",
       "ok": true,
-      "detail": "bytes=893933 elapsedMs=671"
+      "detail": "bytes=893933 elapsedMs=573"
     },
     {
       "name": "result can toggle to the original for comparison",

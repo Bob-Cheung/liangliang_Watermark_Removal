@@ -10,6 +10,10 @@ Page({
     policyId: policyModule.POLICY.id,
     maxEdgeText: String(policyModule.POLICY.image.maxEdge),
     maxSizeText: Math.round(policyModule.POLICY.image.maxBytes / 1024 / 1024) + "MB",
+    videoMaxEdgeText: String(policyModule.POLICY.video.maxEdge),
+    videoMaxDurationText: String(policyModule.POLICY.video.maxDurationSec),
+    videoMaxSizeText: Math.round(policyModule.POLICY.video.maxBytes / 1024 / 1024) + "MB",
+    videoMaxFpsText: String(policyModule.POLICY.video.maxFps),
     validatedOn: policyModule.POLICY.validation.validatedOn
   },
 

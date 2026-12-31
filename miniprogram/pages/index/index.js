@@ -7,6 +7,7 @@ var machine = require("../../core/task-machine");
 var summaryCore = require("../../core/summary");
 var workspace = require("../../services/workspace");
 var processor = require("../../services/image-processor");
+var videoProcessor = require("../../services/video-processor");
 var diagnostics = require("../../services/diagnostics-service");
 
 var POLICY = policyModule.POLICY;
@@ -67,9 +68,10 @@ function formatRelativeTime(timestamp, now) {
 
 function decorateSummary(raw, now) {
   var item = summaryCore.sanitizeSummary(raw);
-  var mediaLabel = "图片";
+  var mediaLabel = item.mediaType === "video" ? "视频" : "图片";
   return Object.assign({}, item, {
     outcomeText: summaryCore.outcomeText(item),
+    glyph: item.mediaType === "video" ? "视" : "图",
     specText: mediaLabel + " · " + item.width + " × " + item.height + " · " + formatBytes(item.sizeBytes),
     timeText: formatRelativeTime(item.finishedAt, now),
     durationText: formatDuration(item.elapsedMs)
@@ -107,7 +109,10 @@ function emptyWorkFields() {
     errorStage: "",
     failedTitle: "",
     retryLabel: "",
-    canAdjust: false
+    canAdjust: false,
+    isVideo: false,
+    originalUrl: "",
+    resultCopy: ""
   };
 }
 
@@ -117,6 +122,9 @@ Page({
     rightsAck: false,
     diagnosticsEnabled: false,
     hasRemoteDiag: false,
+    videoSupported: false,
+    videoEntryTag: "需真机",
+    videoSupportText: "",
     summaries: [],
     recentSummaries: [],
     summaryCount: 0,
@@ -126,7 +134,10 @@ Page({
     }),
     policyVersion: POLICY.version,
     maxEdgeText: String(POLICY.image.maxEdge),
-    maxSizeText: Math.round(POLICY.image.maxBytes / 1024 / 1024) + "MB"
+    maxSizeText: Math.round(POLICY.image.maxBytes / 1024 / 1024) + "MB",
+    maxVideoEdgeText: String(POLICY.video.maxEdge),
+    maxVideoDurationText: String(POLICY.video.maxDurationSec),
+    maxVideoSizeText: Math.round(POLICY.video.maxBytes / 1024 / 1024) + "MB"
   }, emptyWorkFields()),
 
   onLoad: function () {
@@ -145,6 +156,7 @@ Page({
     this._lastRemovePoint = null;
     this._scrollMeasureTimer = null;
     this._stageRect = null;
+    this._videoSupport = videoProcessor.getVideoCapability();
     this.syncPrefs();
     this.bootstrap();
   },
@@ -181,10 +193,26 @@ Page({
 
   syncPrefs: function () {
     var prefs = workspace.getPrefs();
+    var videoCap = this._videoSupport || videoProcessor.getVideoCapability();
+    this._videoSupport = videoCap;
+    var videoNote = "";
+    var entryTag = "暂不可用";
+    if (videoCap.supported) {
+      videoNote = "视频：MP4 / H.264 · " + POLICY.video.minDurationSec + "–" + POLICY.video.maxDurationSec + " 秒 · 长边 ≤ " + POLICY.video.maxEdge + "px · 保留原声";
+      entryTag = "保留原声";
+    } else if (videoCap.reason === "DEVTOOLS") {
+      videoNote = "视频去水印已接入；开发者工具不支持逐帧编码，请用真机微信体验。";
+      entryTag = "需真机";
+    } else {
+      videoNote = videoCap.message || errors.messageFor("VIDEO_DEVICE_UNSUPPORTED");
+    }
     this.setData({
       rightsAck: workspace.hasRightsAcknowledged(prefs),
       diagnosticsEnabled: prefs.diagnosticsEnabled === true,
-      hasRemoteDiag: !!POLICY.diagnostics.endpoint
+      hasRemoteDiag: !!POLICY.diagnostics.endpoint,
+      videoSupported: videoCap.supported === true,
+      videoEntryTag: entryTag,
+      videoSupportText: videoNote
     });
   },
 
@@ -224,7 +252,9 @@ Page({
     var validStates = ["detecting", "review", "processing", "ready", "failed", "interrupted"];
     if (task) {
       var sourceOk = !!(task.media && task.media.sourcePath && workspace.exists(task.media.sourcePath));
-      if (!task.media || now >= Number(task.expiresAt) || !sourceOk || validStates.indexOf(task.state) === -1) {
+      var needsVideoPoster = !!(task.media && task.media.type === "video" && (task.state === "review" || task.state === "processing" || ((task.state === "failed" || task.state === "interrupted") && task.errorStage === "repair")));
+      var posterOk = !needsVideoPoster || !!(task.media.posterPath && workspace.exists(task.media.posterPath));
+      if (!task.media || now >= Number(task.expiresAt) || !sourceOk || !posterOk || validStates.indexOf(task.state) === -1) {
         taskWasExpired = now >= Number(task.expiresAt);
         if (!sourceOk) task.errorCode = task.errorCode || "STORAGE_FAILED";
         try { workspace.removeTaskDir(task.id); } catch (error) {}
@@ -287,16 +317,21 @@ Page({
   renderTask: function (task) {
     var fields = emptyWorkFields();
     var layout = this.layoutPhoto(task.media.width, task.media.height);
-    fields.sourceUrl = task.media.sourcePath;
+    var isVideo = task.media.type === "video";
+    fields.isVideo = isVideo;
+    fields.sourceUrl = isVideo ? (task.media.posterPath || "") : task.media.sourcePath;
+    fields.originalUrl = task.media.sourcePath;
     fields.photoW = layout.width;
     fields.photoH = layout.height;
     fields.resultW = layout.width;
     fields.resultH = layout.height;
     if (task.state === "detecting") {
       fields.view = "detecting";
-      fields.stageTitle = "正在分析画面";
-      fields.stageDetail = "只在本机查找固定位置的文字或标识，素材不会上传。";
-      fields.progress = 8;
+      fields.stageTitle = isVideo ? "正在抽取参考画面" : "正在分析画面";
+      fields.stageDetail = isVideo
+        ? "只在本机抽取首、中、尾少量画面查找固定位置的文字或标识，原视频不会上传。"
+        : "只在本机查找固定位置的文字或标识，素材不会上传。";
+      fields.progress = isVideo ? 4 : 8;
     } else if (task.state === "review") {
       var version = maskCore.findVersion(task.masks || [], task.currentMaskId);
       var regions = version && version.regions ? version.regions : [];
@@ -317,17 +352,26 @@ Page({
       fields.canUndoMask = !!(version && version.parentId);
       fields.maskStatus = version && version.manual ? "已人工调整" : "自动识别";
       fields.hintText = regions.length
-        ? "浅绿色的是将要修复的区域。确认之前，不会改动任何像素。"
-        : "没有找到明确的水印。你可以补画一块区域再试，或换一张图片。";
+        ? (isVideo
+          ? "浅绿色的是将在整段视频中修复的固定区域。确认之前，不会改动任何帧；补画只影响当前参考画面上的位置。"
+          : "浅绿色的是将要修复的区域。确认之前，不会改动任何像素。")
+        : (isVideo
+          ? "没有找到明确的水印。你可以补画一块区域再试，或换一段视频。"
+          : "没有找到明确的水印。你可以补画一块区域再试，或换一张图片。");
     } else if (task.state === "processing") {
       fields.view = "processing";
-      fields.stageTitle = "准备修复区域";
-      fields.stageDetail = "只处理已确认的区域；请保持在小程序内。";
-      fields.progress = 4;
+      fields.stageTitle = isVideo ? "准备逐帧修复" : "准备修复区域";
+      fields.stageDetail = isVideo
+        ? "只处理已确认的固定位置；视频会逐帧处理，请保持在小程序内。"
+        : "只处理已确认的区域；请保持在小程序内。";
+      fields.progress = isVideo ? 2 : 4;
     } else if (task.state === "ready") {
       fields.view = "ready";
       fields.resultUrl = task.output.path;
       fields.maskStatus = task.classification === "corrected" ? "人工修正后修复" : "自动识别修复";
+      fields.resultCopy = isVideo
+        ? "保持原分辨率并保留原声。可以切换原片对照，再决定是否保存。"
+        : "保持原分辨率。可以切换原图对照，再决定是否保存。";
     } else if (task.state === "failed" || task.state === "interrupted") {
       var isInterrupted = task.state === "interrupted";
       fields.view = task.state;
@@ -392,6 +436,37 @@ Page({
         var text = (error && error.errMsg) || "";
         if (text.indexOf("cancel") === -1) {
           wx.showToast({ title: "没有成功选择图片，请重试", icon: "none" });
+        }
+      }
+    });
+  },
+
+  onChooseVideo: function () {
+    if (!this.data.rightsAck) { this.showAckToast(); return; }
+    if (this._starting || this._active) return;
+    var cap = this._videoSupport || videoProcessor.getVideoCapability();
+    if (!cap.supported) {
+      wx.showToast({ title: cap.message || errors.messageFor("VIDEO_DEVICE_UNSUPPORTED"), icon: "none", duration: 2800 });
+      return;
+    }
+    var self = this;
+    self._starting = true;
+    wx.chooseMedia({
+      count: 1,
+      mediaType: ["video"],
+      sourceType: ["album"],
+      maxDuration: POLICY.video.maxDurationSec,
+      success: function (res) {
+        var file = res.tempFiles && res.tempFiles[0];
+        self._starting = false;
+        if (!file) return;
+        self.startVideoWorkflow(file);
+      },
+      fail: function (error) {
+        self._starting = false;
+        var text = (error && error.errMsg) || "";
+        if (text.indexOf("cancel") === -1) {
+          wx.showToast({ title: "没有成功选择视频，请重试", icon: "none" });
         }
       }
     });
@@ -475,6 +550,83 @@ Page({
     }
   },
 
+  startVideoWorkflow: async function (file) {
+    if (this._active || this._starting) return;
+    this._starting = true;
+    this.setData({ homeNotice: "" });
+    var pendingTaskId = "";
+    try {
+      var srcPath = file.tempFilePath;
+      var info = await videoProcessor.inspectVideo(srcPath, {
+        sizeBytes: file.size,
+        width: file.width,
+        height: file.height,
+        durationSec: file.duration
+      });
+      var validation = policyModule.validateVideo(info, POLICY);
+      if (!validation.ok) {
+        this._starting = false;
+        this.setData({ homeNotice: errors.messageFor(validation.errorCode) });
+        return;
+      }
+      var now = Date.now();
+      var taskId = workspace.makeId();
+      pendingTaskId = taskId;
+      var destPath = workspace.copySourceIn(info.path || srcPath, taskId, "mp4");
+      var sizeBytes = processor.getFileSize(destPath) || info.sizeBytes;
+      if (sizeBytes > POLICY.video.maxBytes) {
+        try { workspace.removeTaskDir(taskId); } catch (cleanupError) {}
+        this._starting = false;
+        this.setData({ homeNotice: errors.messageFor("VIDEO_TOO_LARGE") });
+        return;
+      }
+      var task = {
+        id: taskId,
+        createdAt: now,
+        updatedAt: now,
+        expiresAt: now + POLICY.limits.workTtlMs,
+        state: "detecting",
+        policyId: POLICY.id,
+        policyVersion: POLICY.version,
+        rightsAckVersion: POLICY.rightsAckVersion,
+        media: {
+          type: "video",
+          width: info.width,
+          height: info.height,
+          sizeBytes: sizeBytes,
+          format: "mp4",
+          sourcePath: destPath,
+          origin: "album",
+          durationSec: info.durationSec,
+          fps: info.fps,
+          posterPath: ""
+        },
+        masks: [],
+        currentMaskId: "",
+        classification: "auto",
+        errorCode: "",
+        errorStage: "",
+        elapsedMs: 0,
+        timings: { detectMs: 0, repairMs: 0 },
+        output: null
+      };
+      this._strokeCache = null;
+      this._active = task;
+      workspace.saveTask(task);
+      this._starting = false;
+      this._op = null;
+      this.renderTask(task);
+      this.runVideoDetection(task);
+    } catch (error) {
+      this._starting = false;
+      if (pendingTaskId) {
+        try { workspace.removeTaskDir(pendingTaskId); } catch (cleanupError) {}
+      }
+      var code = (error && error.code) || "VIDEO_DECODE_FAILED";
+      this.setData({ homeNotice: errors.messageFor(code) });
+    }
+  },
+
   failOperation: function (task, token, error, stage) {
     if (this._op !== token) return;
     if (token.cancelled) {
@@ -554,6 +706,76 @@ Page({
     }
   },
 
+  runVideoDetection: async function (task) {
+    if (this._op) return;
+    var token = { cancelled: false, reason: "", startedAt: Date.now() };
+    this._op = token;
+    var samples = null;
+    try {
+      samples = await videoProcessor.decodeSamples(task.media.sourcePath, {
+        durationSec: task.media.durationSec,
+        fps: task.media.fps,
+        shouldCancel: function () { return token.cancelled; }
+      });
+      if (token.cancelled) throw processor.codedError("CANCELLED");
+      if (!samples || !samples.length) throw processor.codedError("VIDEO_DECODE_FAILED");
+      var results = [];
+      var chosenIndex = 0;
+      for (var i = 0; i < samples.length; i++) {
+        var sample = samples[i];
+        if (sample.width !== task.media.width || sample.height !== task.media.height) {
+          throw processor.codedError("VIDEO_DECODE_FAILED");
+        }
+        var result = detector.analyzeRgba(sample.data, sample.width, sample.height, { includeMask: true });
+        results.push(result);
+        if (result.regions.length) {
+          chosenIndex = i;
+          break;
+        }
+      }
+      if (token.cancelled) throw processor.codedError("CANCELLED");
+      var chosen = samples[chosenIndex];
+      var chosenResult = results[chosenIndex];
+      var posterPath = workspace.taskDir(task.id) + "/poster.png";
+      await videoProcessor.writeFramePng(chosen, posterPath);
+      if (token.cancelled) throw processor.codedError("CANCELLED");
+      var duration = Date.now() - token.startedAt;
+      var version = maskCore.createAutoVersion(chosenResult.regions, Date.now());
+      this._strokeCache = {
+        taskId: task.id,
+        analysisWidth: chosen.width,
+        analysisHeight: chosen.height,
+        strokeMask: chosenResult.strokeMask
+      };
+      task.media.posterPath = posterPath;
+      task.masks = [version];
+      task.currentMaskId = version.id;
+      task.classification = maskCore.classification(version);
+      task.elapsedMs = (task.elapsedMs || 0) + duration;
+      task.timings.detectMs = duration;
+      task.errorCode = "";
+      task.errorStage = "";
+      task.detectionStats = { regions: chosenResult.regions.length, components: chosenResult.stats.components, framesSampled: samples.length };
+      task.updatedAt = Date.now();
+      var moved = machine.transition(task.state, "detection_done");
+      if (!moved.ok) throw processor.codedError("UNKNOWN_ERROR");
+      task.state = moved.state;
+      workspace.saveTask(task);
+      this._active = task;
+      this.safeTrack(chosenResult.regions.length ? "detect_ok" : "detect_empty", {
+        stage: "detect",
+        durationMs: duration,
+        ok: true
+      });
+      this.renderTask(task);
+    } catch (error) {
+      this.failOperation(task, token, error, "detection");
+    } finally {
+      samples = null;
+      if (this._op === token) this._op = null;
+    }
+  },
+
   prepareHoleMask: async function (task, token) {
     var version = maskCore.findVersion(task.masks || [], task.currentMaskId);
     if (!maskCore.hasRegions(version)) throw processor.codedError("NO_CONFIRMED_REGION");
@@ -562,7 +784,12 @@ Page({
       this.updateProgress(token, 5, "定位修复边缘", "准备本次修复所需的本地数据。");
       var analysis = null;
       try {
-        analysis = await processor.readAnalysisPixels(task.media.sourcePath, task.media.width, task.media.height);
+        if (task.media.type === "video") {
+          if (!task.media.posterPath || !workspace.exists(task.media.posterPath)) throw processor.codedError("STORAGE_FAILED");
+          analysis = await processor.readFullPixels(task.media.posterPath, task.media.width, task.media.height);
+        } else {
+          analysis = await processor.readAnalysisPixels(task.media.sourcePath, task.media.width, task.media.height);
+        }
         if (token.cancelled) throw processor.codedError("CANCELLED");
         var result = detector.analyzeRgba(analysis.imageData.data, analysis.width, analysis.height, { includeMask: true });
         stroke = {
@@ -677,6 +904,69 @@ Page({
       this.failOperation(task, token, error, "repair");
     } finally {
       if (full) processor.releaseCanvas(full);
+      if (this._op === token) this._op = null;
+    }
+  },
+
+  runVideoRepair: async function (task) {
+    if (this._op) return;
+    var token = { cancelled: false, reason: "", startedAt: Date.now() };
+    this._op = token;
+    var outPath = "";
+    try {
+      this.updateProgress(token, 2, "准备逐帧修复", "只处理确认过的固定位置，所有帧都在本机处理。");
+      var hole = await this.prepareHoleMask(task, token);
+      if (token.cancelled) throw processor.codedError("CANCELLED");
+      outPath = workspace.taskDir(task.id) + "/result.mp4";
+      var self = this;
+      this.updateProgress(token, 5, "逐帧修复并录制", "请保持在小程序内；逐帧处理需要一些时间。");
+      var result = await videoProcessor.processVideo({
+        sourcePath: task.media.sourcePath,
+        width: task.media.width,
+        height: task.media.height,
+        durationSec: task.media.durationSec,
+        fps: task.media.fps,
+        holeMask: hole.mask,
+        relaxIterations: POLICY.inpainter.relaxIterations,
+        outPath: outPath,
+        shouldCancel: function () { return token.cancelled; },
+        onProgress: function (percent, title, detail) {
+          if (self._op !== token) return;
+          self.updateProgress(token, 5 + Math.round(percent * 0.9), title, detail);
+        }
+      });
+      if (token.cancelled) throw processor.codedError("CANCELLED");
+      var duration = Date.now() - token.startedAt;
+      task.classification = maskCore.classification(maskCore.findVersion(task.masks, task.currentMaskId));
+      task.output = {
+        path: outPath,
+        format: "mp4",
+        width: result.width,
+        height: result.height,
+        bytes: result.bytes,
+        durationSec: result.durationSec,
+        hasAudio: result.hasAudio === true,
+        validated: true,
+        createdAt: Date.now()
+      };
+      task.elapsedMs = (task.elapsedMs || 0) + duration;
+      task.timings.repairMs = duration;
+      task.errorCode = "";
+      task.errorStage = "";
+      task.updatedAt = Date.now();
+      var moved = machine.transition(task.state, "repair_done");
+      if (!moved.ok) throw processor.codedError("UNKNOWN_ERROR");
+      task.state = moved.state;
+      workspace.saveTask(task);
+      this._active = task;
+      this.safeTrack("repair_ok", { stage: "repair", durationMs: duration, ok: true });
+      this.renderTask(task);
+    } catch (error) {
+      if (outPath) {
+        try { if (workspace.exists(outPath)) wx.getFileSystemManager().unlinkSync(outPath); } catch (cleanupError) {}
+      }
+      this.failOperation(task, token, error, "repair");
+    } finally {
       if (this._op === token) this._op = null;
     }
   },
@@ -884,7 +1174,8 @@ Page({
     this._active = task;
     workspace.saveTask(task);
     this.renderTask(task);
-    this.runRepair(task);
+    if (task.media.type === "video") this.runVideoRepair(task);
+    else this.runRepair(task);
   },
 
   onCancelCurrent: function () {
@@ -946,13 +1237,17 @@ Page({
       task.masks = [];
       task.currentMaskId = "";
       task.classification = "auto";
+      if (task.media.type === "video") task.media.posterPath = "";
+      this._strokeCache = null;
       workspace.saveTask(task);
       this.renderTask(task);
-      this.runDetection(task);
+      if (task.media.type === "video") this.runVideoDetection(task);
+      else this.runDetection(task);
     } else {
       workspace.saveTask(task);
       this.renderTask(task);
-      this.runRepair(task);
+      if (task.media.type === "video") this.runVideoRepair(task);
+      else this.runRepair(task);
     }
   },
 
@@ -1023,11 +1318,13 @@ Page({
           }, 2200);
         }
         try {
-          wx.saveImageToPhotosAlbum({
+          var saveOptions = {
             filePath: task.output.path,
             success: function () { finish(null, true); },
             fail: function (error) { finish(error, false); }
-          });
+          };
+          if (task.media.type === "video") wx.saveVideoToPhotosAlbum(saveOptions);
+          else wx.saveImageToPhotosAlbum(saveOptions);
         } catch (error) {
           finish(error, false);
         }

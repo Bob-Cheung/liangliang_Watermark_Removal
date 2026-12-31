@@ -87,7 +87,7 @@ function isAllowedField(key) {
 
 function containsForbiddenValue(value) {
   if (typeof value === "string") {
-    return /wxfile:|https?:\/\/|\.(jpg|jpeg|png|webp)\b/i.test(value);
+    return /wxfile:|https?:\/\/|\.(jpg|jpeg|png|webp|mp4|mov)\b/i.test(value);
   }
   return false;
 }

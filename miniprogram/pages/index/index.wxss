@@ -331,6 +331,42 @@ button.btn[disabled] {
   font-weight: 500;
 }
 
+button.btn.wb-video-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 16rpx;
+  height: 84rpx;
+  line-height: 84rpx;
+  padding: 0 36rpx;
+  font-size: 27rpx;
+  color: #f4f0e2;
+  background: rgba(247, 243, 230, 0.08);
+  border: 2rpx solid rgba(247, 243, 230, 0.25);
+  box-shadow: none;
+}
+
+button.btn.wb-video-btn.pending {
+  color: #c2cec4;
+  background: rgba(247, 243, 230, 0.035);
+  border-color: rgba(247, 243, 230, 0.16);
+}
+
+.video-entry-tag {
+  padding: 2rpx 16rpx;
+  border-radius: 999rpx;
+  border: 2rpx solid rgba(217, 246, 122, 0.32);
+  color: #d9f67a;
+  font-size: 19rpx;
+  line-height: 1.5;
+  font-weight: 600;
+}
+
+button.btn.wb-video-btn.pending .video-entry-tag {
+  color: #e7b58a;
+  border-color: rgba(231, 181, 138, 0.36);
+}
+
 .demo-head {
   margin-top: 34rpx;
   font-size: 23rpx;
@@ -421,6 +457,10 @@ button.btn[disabled] {
   margin: 12rpx 12rpx 0 2rpx;
   flex-shrink: 0;
   background: #e6a06f;
+}
+
+.tiny-dot.ready {
+  background: #9dc758;
 }
 
 .home-notice {
@@ -709,6 +749,35 @@ button.btn[disabled] {
   width: 100%;
   height: 100%;
   border-radius: 30rpx;
+}
+
+.video-poster-wait {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #a7b9ad;
+  font-size: 24rpx;
+}
+
+.result-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 30rpx;
+  background: #0b1e17;
+}
+
+.photo-stage.video-stage {
+  background: #0b1e17;
+}
+
+.video-stage .stage-badge {
+  z-index: 2;
 }
 
 .photo-stage.dark::after,

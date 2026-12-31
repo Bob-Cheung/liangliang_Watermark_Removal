@@ -43,7 +43,7 @@ function buildSummary(task, outcome, now, policy) {
     createdAt: safeNumber(task.createdAt),
     finishedAt: safeNumber(now),
     expiresAt: safeNumber(now) + policy.limits.summaryTtlMs,
-    mediaType: "image",
+    mediaType: media.type === "video" ? "video" : "image",
     width: safeNumber(media.width),
     height: safeNumber(media.height),
     sizeBytes: safeNumber(media.sizeBytes),
@@ -65,7 +65,7 @@ function sanitizeSummary(raw) {
   }
   if (OUTCOMES.indexOf(output.outcome) === -1) output.outcome = "abandoned";
   if (output.classification !== "corrected") output.classification = "auto";
-  output.mediaType = "image";
+  output.mediaType = output.mediaType === "video" ? "video" : "image";
   return output;
 }
 

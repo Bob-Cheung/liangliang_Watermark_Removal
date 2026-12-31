@@ -1,59 +1,57 @@
-# 短视频端侧修复：PoC 交接单（未启用）
+# 短视频端侧修复：实现说明与真机验证交接（v1.1.0）
 
-状态：**未实现进首版 UI，`POLICY.video.enabled=false`。** 本文记录已验证的平台事实、可复用的纯模块，以及必须在真实 Android/iPhone 上完成的验证步骤。不得因为下面的 API 存在就对外宣称视频可用。
+状态：**短视频入口与端侧流程已实现，但尚未在真实 Android/iPhone 上验证。** `POLICY.video.enabled=true`，页面只在 API 可用且非 DevTools 的真机上开放视频选择；Windows 微信开发者工具中固定显示“需真机”，点击只提示原因。
 
-## 1. 已验证事实
+不得因为 mock 测试通过或 API 名称存在，就宣称真实视频去水印已经可用、验收通过或可以上线。
+
+## 1. 已确认的平台事实
 
 - 2026-12-30 在 Windows 微信开发者工具 `2.02.2612020`、基础库 `3.18.3`、`platform=devtools` 中探测（见 `evidence/video-capability-probe.json`）：
   - `wx.createVideoDecoder`、`wx.createMediaRecorder`、`wx.createMediaContainer`、`wx.createOffscreenCanvas` 都是 function；
   - 可以创建离屏 WebGL canvas 并取得 `webgl` 上下文；
   - 可以创建 `MediaRecorder`，但 `recorder.start()` 的 Promise 被拒绝，消息为“**开发者工具暂时不支持此 API 调试，请使用真机进行开发**”。
-- 当前没有连接的 Android 设备（`adb devices` 为空），也没有已有 AVD；没有 iPhone 或 Mac 环境。
-- 因此不能验证视频解码的实际像素格式、PTS 单位、MediaRecorder 请求帧节奏、MediaContainer 合轨后的原声完整性和真实机型性能。**视频仍延期，图片链路不受影响。**
+- 当前没有连接的 Android 设备（`adb devices` 为空），也没有可用 AVD；没有 iPhone 或 Mac 环境。
+- 因此真实设备的解码像素格式、PTS 单位、请求帧节奏、MP4 产物、合轨原声、性能与资源释放均待实测。
 
-## 2. 候选端侧链路（据官方文档与公开实现整理，待真机证实）
+## 2. 已实现的流程与边界（用户已接受）
 
-官方能力：
+- 入口：首页“选择视频”；在受支持真机上调用 `wx.chooseMedia({ mediaType:['video'], sourceType:['album'] })`。
+- 包线：**MP4 / H.264，1–15 秒，≤60MB，长边 ≤1280px，宽高为偶数，帧率 ≤30fps**；保持输入画面分辨率输出 MP4，并**保留原视频音轨**（原视频无声则成片无声）。策略在 `core/policy.js` 的 `video` 与 `validateVideo`。
+- 流程：`VideoDecoder` 顺序解码首个/中间/接近结尾的参考帧 → 用现有检测器找到自动区域（复用遮罩版本、人工补画/排除/撤回）→ 用户确认 → 对全部帧复用同一固定孔洞遮罩 → 逐帧 `core/inpaint` 修复 → 离屏 WebGL1 绘制 → `wx.createMediaRecorder` 逐帧录制（3000kbps，最多 30fps）→ `wx.createMediaContainer` 提取原视频音轨并与处理后画面轨放入**同一容器**导出 → `wx.getVideoInfo` 校验尺寸/时长 → 结果页 `<video>` 预览、撤销/放弃 → `wx.saveVideoToPhotosAlbum` 保存。
+- 原视频有音轨但提取/合并/导出失败时明确报错，不静默输出无声成片；原视频本身无音轨时输出无声并记录 `hasAudio=false`。
+- 固定遮罩、固定位置，不支持移动/追主体/逐帧变化/满屏平铺水印；不支持转场/滤镜等复杂编辑。
+- 平台实现文件：`miniprogram/services/video-processor.js`；页面接入在 `miniprogram/pages/index/index.js`、`index.wxml`、`index.wxss`；摘要与记录支持 `mediaType=video`。
 
-- [VideoDecoder](https://developers.weixin.qq.com/miniprogram/dev/api/media/video-decoder/VideoDecoder.html) / [getFrameData](https://developers.weixin.qq.com/miniprogram/dev/api/media/video-decoder/VideoDecoder.getFrameData.html)：逐帧解码；`start()` 是 Promise；`getFrameData()` 同步返回 `{width,height,data,pkPts,...}` 或 null。
-- [wx.createMediaRecorder](https://developers.weixin.qq.com/miniprogram/dev/api/media/media-recorder/wx.createMediaRecorder.html) / [MediaRecorder.requestFrame](https://developers.weixin.qq.com/miniprogram/dev/api/media/media-recorder/MediaRecorder.requestFrame.html)：记录 WebGL 渲染帧并导出视频；可用离屏 WebGL canvas，2D 离屏 canvas 不支持；示例为 `requestFrame` 后渲染。码率上限 3000kbps、最小 600kbps。
-- [MediaContainer](https://developers.weixin.qq.com/miniprogram/dev/api/media/video-processing/MediaContainer.html)：`extractDataSource`、`addTrack`、`export` 组合音视频轨；同一 `MediaContainer` 内的 `MediaTrack` 强绑定该容器，不能把别的容器抽出的轨直接搬过来。
+## 3. 已做的非真机验证
 
-候选处理顺序：
+- `npm test`（49 项）：视频策略边界、能力门控、PTS/轨道归一化、采样过程、fake-adapter `processVideo` 全流程（每帧修复并上传纹理、掩码外不变、录制帧计数、audio/video 合轨、原声 case、输出校验与临时清理）。
+- `npm run e2e:video-mock`（5 步通过）：在微信开发者工具中跑真实页面、真实检测器、真实 inpaint、真实 WebGL1 渲染、真实存储/摘要；只在模拟器内存中替换 `VideoDecoder / MediaRecorder / MediaContainer / saveVideoToPhotosAlbum`。证据 `evidence/video-adapter-e2e.json` 明确标记为 mock，截图中的黑色播放器不代表成片效果。
+- `npm run e2e:simulator`（26 步）：视频入口在 DevTools 中可见且被正确门控，不创建任务；图片全量回归仍通过。
+- **以上均不等于真实解码/编码验证。** mock 产物是占位文件，不是可播放视频；没有真实视频去水印成片证据。
 
-1. 用系统选择器或 `wx.getVideoInfo` 获取本机视频的宽高、时长等，不读取/上传到服务器。
-2. 用 `VideoDecoder` 取参考帧做水印检测；若水印只在部分时段出现，需在多处取样合并区域并请用户确认。
-3. 复用本项目的遮罩版本与按笔画细化的孔洞掩码；逐帧 `inpaint` 后写入 WebGL 纹理，再由 `MediaRecorder` 逐帧录制为中间视频。
-4. 用 `MediaContainer` 把中间视频的画面轨与原视频的音轨放入**同一个容器**导出 MP4；原视频无音轨时需要明确处理策略，不能静默丢失/伪造音轨。
-5. 校验导出视频可读、尺寸/时长符合声明；提醒用户实际检查音轨。失败不得留下假成功或临时半成品。
+## 4. 需要在真机验证的高风险假设
 
-注意：第三方离线项目对 `getFrameData()` 返回 RGBA、`MediaRecorder.requestFrame` 部分机型不回调、PTS 可能为秒/毫秒/微秒等给出过踩坑说明；这些属于**待验证经验**，不是已在本环境证实的事实。
+1. `VideoDecoder.getFrameData()` 返回的像素是否为紧密 RGBA（代码按 `width*height*4` 校验，不符则 `VIDEO_DECODE_FAILED`）；解码帧宽高是否与 `getVideoInfo` 一致（包括竖屏旋转元数据）。
+2. `VideoDecoder.start({source,mode:1})`、`getFrameData()`（同步、null 重试）、`ended` 事件与 `stop/remove` 是否可用；PTS 单位推断（秒/毫秒/微秒）是否准确。
+3. `MediaRecorder` 仅接受离屏 WebGL1 canvas；当前按官方示例顺序 `await requestFrame(); renderer.draw(frame);` 逐帧绘制，`stop()` 返回或 `stop` 事件带回临时路径。部分机型是否存在 `requestFrame` 不回调/首帧丢失/停止挂起，需要实测。
+4. `getVideoInfo` 的 `type/fps/duration/width/height` 字段稳定性和 `format=mp4` 路径回退；音轨轨道的字段命名为 `kind/type/...` 的兼容处理。
+5. 同一容器内 `extractDataSource(原视频)` 取音轨 + `extractDataSource(录制视频)` 取画面轨、`addTrack`、`export` 的真实行为和产物时长；合轨成功后原声是否可听、口型/时长基本一致。
+6. 输出码率 3000kbps/分辨率与观感、逐帧修复是否有闪烁/残影、处理耗时/内存/发热、长边 1280×15s 最坏情况。
+7. 取消、切后台、锁屏、销毁页面后的解码器/录制器释放与临时文件清理；24 小时补清；`saveVideoToPhotosAlbum` 授权拒绝/成功和真实相册结果。
+8. WebGL 纹理方向、颜色/透明度、竖屏输出是否上下颠倒或宽高互换。
 
-## 3. 本轮新增的可测试纯模块
+## 5. 真机验证步骤
 
-`miniprogram/experimental/video/frame-pipeline.js`（**未被页面或服务引用，不会在首版触发视频处理**）：
+1. 用真机微信（基础库 ≥2.16.1，实际建议较新版本）打开小程序；确认首页视频入口显示“保留原声”而非“需真机”。
+2. 准备自有或授权短视频：先测 3 秒、1280×720/30fps、带声音的 MP4/H.264，录屏检查准备、确认、处理、播放、保存全流程；再测竖屏、无音轨、1 秒/15 秒边界和非零起始音频。
+3. 记录设备型号/系统/微信版本/基础库、处理耗时、峰值内存/发热、失败码；检查输出视频可播放、方向正确、时长接近输入、原声在、水印消失；抽查首/中/尾帧和逐帧是否有闪烁。
+4. 测超限拒绝（>15秒、>60MB、长边>1280、奇数宽高、>30fps、非 MP4）无任务/无文件；后台/取消/权限拒绝后清理且可重试。
+5. 验证 `wx.saveVideoToPhotosAlbum` 的真实成功结果，相册视频可播放且含原声；检查工作目录清理与摘要 `mediaType=video`。
+6. 若真机链路失败，保持视频入口关闭/提示不可用并修复，不得自动改用上传或云端；成功后再更新验证报告与 README 的“已验证”状态。
 
-- `fitOutputSize(width,height,maxEdge)`：不放大输入；限制长边并取偶数。候选 PoC 上限为长边 1280（16:9 即 1280×720）。
-- `validateVideoInspection(info, limits)`：候选 PoC 包线为时长 1–15 秒、长边 ≤1280、大小 ≤60MB。**这些只是 PoC 起始上限，不是产品承诺，也尚未写入 `POLICY.video`。**
-- `createFrameProcessor({width,height,holeMask,relaxIterations})`：给同一遮挡区域反复处理多帧；每次复制输入帧、只在 mask 内写入，原解码缓冲与 mask 不变。复用了已在图片链路验证的 `core/inpaint`。
-- 测试在 `tests/video-plan.test.js`：尺寸取整/上限、PoC 包线、跨帧复用不改遮罩/不改原帧、异常入参拒绝。
+## 6. 参考文档（外部，仅作 API 依据）
 
-若真机证明这条路线可行，仍需单独完成并验证：
-
-- WebGL 渲染与 MediaRecorder 逐帧调度适配器（处理超时、无回调、取消、内存回收、后台中断）；
-- MediaContainer 音轨合并与失败处理；
-- 当 Long Edge >1280 时的分辨率取舍：MediaRecorder 候选上限会**降低**原分辨率，这与当前 `spec.md` 的“成片保持原分辨率”不同；要么首版只接受 ≤1280 长边输入，要么修订规格/另选编码方案，不能默默降分辨率；
-- 视频输入上限（当前规格拟 60 秒/1080p/200MB）与首版真实 PoC 包线（1–15 秒/长边 1280/60MB）的差异需要产品或技术书面决定；
-- 状态模型增加 video 媒体类型、视频预览/保存/撤销、视频工作文件生命周期、摘要 mediaType 与诊断字段；
-- 在至少一台 Android 与一台 iPhone 上验证解码、录制、原声、无声源、取消、权限、24 小时清理和盲评。
-
-## 4. 下一步真机验证清单
-
-- [ ] 真机确认 `getFrameData()` 的实际像素格式、每帧 buffer 大小与 PTS 单位。
-- [ ] 真机验证离屏 WebGL1 canvas + `MediaRecorder` 能逐帧录制并导出；记录 `requestFrame` 是 Promise 风格、回调风格还是超时。
-- [ ] 验证 `MediaContainer` 同容器合轨后原声可听、音画时长基本一致；无音轨原视频返回明确状态。
-- [ ] 验证短 MP4/H.264 输入（横/竖、有/无音轨）和取消/中断后的释放、临时文件清理。
-- [ ] 测量参考机型的处理耗时、内存、发热，再冻结视频支持机型和规格。
-- [ ] 只有在以上通过后，才将 `POLICY.video.enabled` 打开并接入页面与保存相册。
-
-在此之前，首页继续显示“短视频端侧修复仍在验证中，首版先支持图片”，不提供可点击却必然失败的视频入口。
+- [VideoDecoder](https://developers.weixin.qq.com/miniprogram/dev/api/media/video-decoder/VideoDecoder.html) / [getFrameData](https://developers.weixin.qq.com/miniprogram/dev/api/media/video-decoder/VideoDecoder.getFrameData.html)
+- [wx.createMediaRecorder](https://developers.weixin.qq.com/miniprogram/dev/api/media/media-recorder/wx.createMediaRecorder.html) / [requestFrame](https://developers.weixin.qq.com/miniprogram/dev/api/media/media-recorder/MediaRecorder.requestFrame.html)
+- [MediaContainer](https://developers.weixin.qq.com/miniprogram/dev/api/media/video-processing/MediaContainer.html)
+- [wx.saveVideoToPhotosAlbum](https://developers.weixin.qq.com/miniprogram/dev/api/media/video/wx.saveVideoToPhotosAlbum.html)

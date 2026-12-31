@@ -43,10 +43,12 @@ Page({
     var now = Date.now();
     var items = workspace.getSummaries(now).map(function (raw) {
       var item = summaryCore.sanitizeSummary(raw);
+      var mediaLabel = item.mediaType === "video" ? "视频" : "图片";
       return Object.assign({}, item, {
         outcomeText: summaryCore.outcomeText(item),
         classificationText: item.classification === "corrected" ? "人工修正" : "自动修复",
-        specText: "图片 · " + item.width + " × " + item.height + " · " + formatBytes(item.sizeBytes),
+        mediaLabel: mediaLabel,
+        specText: mediaLabel + " · " + item.width + " × " + item.height + " · " + formatBytes(item.sizeBytes),
         durationText: formatDuration(item.elapsedMs),
         timeText: formatTime(item.finishedAt, now)
       });

@@ -146,6 +146,16 @@ async function restoreStubs(mp) {
     await tapText(page, ".consent", 0);
     state = await waitForData(mp, (d) => d.rightsAck === true, 2000, "rights acknowledgement");
     record("rights acknowledgement persists locally");
+    assert.equal(state.data.videoSupported, false);
+    assert.equal(state.data.videoEntryTag, "需真机");
+    assert.ok(await page.$(".wb-video-btn"), "video entry should be visible");
+    await tapText(page, ".wb-video-btn", 0);
+    await sleep(350);
+    state = await waitForData(mp, (d) => d.view === "home", 2000, "gated video entry stays home");
+    assert.equal(state.data.videoSupported, false);
+    assert.equal((await mp.evaluate(() => wx.getStorageSync("jingyin.task.v1") || null)), null);
+    record("video entry is visible but gated with a real-device explanation in DevTools");
+    await sleep(2700);
 
     // Watermark-free control must stop at review with no confirmable region.
     await mp.evaluate(() => getCurrentPages().slice(-1)[0].startWorkflow("/assets/demo/ridge-clean.jpg", { origin: "demo" }));

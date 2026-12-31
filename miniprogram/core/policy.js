@@ -1,18 +1,22 @@
 /**
  * Versioned first-release capability profile.
  *
- * The image format and size limits come from the agreed specification. The
- * current release has only been exercised in the logged-in WeChat DevTools
- * simulator; no physical Android or iPhone was available in this environment.
- * Video is explicitly deferred, not silently replaced with a cloud path.
+ * Image limits come from the agreed specification. Video is limited to the
+ * small real-device PoC envelope accepted by the product owner: short, local,
+ * MP4/H.264 clips, with the original audio track preserved. Video is never
+ * silently replaced with a cloud path.
+ *
+ * Only the image flow has been exercised end-to-end in DevTools. The
+ * simulator rejects MediaRecorder, so video remains unvalidated on a real
+ * Android/iPhone until the user runs it there.
  */
 
 var ONE_HOUR = 60 * 60 * 1000;
 var ONE_DAY = 24 * ONE_HOUR;
 
 var POLICY = {
-  id: "jingyin-v1-dev-20261230",
-  version: "1.0.0",
+  id: "jingyin-v1-dev-20261231",
+  version: "1.1.0",
   productName: "净印",
   rightsAckVersion: "2026-12-30-v1",
   image: {
@@ -24,8 +28,17 @@ var POLICY = {
     outputFormat: "png"
   },
   video: {
-    enabled: false,
-    reason: "VIDEO_DEFERRED"
+    enabled: true,
+    reason: "",
+    formats: ["mp4"],
+    maxBytes: 60 * 1024 * 1024,
+    maxEdge: 1280,
+    minEdge: 64,
+    minDurationSec: 1,
+    maxDurationSec: 15,
+    maxFps: 30,
+    bitsPerSecond: 3000,
+    preserveAudio: true
   },
   detector: {
     version: "local-detector-1.0.0",
@@ -49,13 +62,15 @@ var POLICY = {
   validation: {
     validatedOn: "WeChat DevTools 2.02.2612020 / base library 3.18.3 / Windows simulator",
     realDeviceValidated: false,
-    minimumBaseLibrary: "2.16.1"
+    minimumBaseLibrary: "2.16.1",
+    minimumVideoBaseLibrary: "2.16.1",
+    videoValidatedOnRealDevice: false
   }
 };
 
 function normalizeFormat(format) {
   if (!format) return "";
-  var value = String(format).toLowerCase().replace(/^image\//, "").replace(/^\./, "");
+  var value = String(format).toLowerCase().replace(/^(image|video)\//, "").replace(/^\./, "");
   if (value === "jpg") return "jpeg";
   return value;
 }
@@ -99,10 +114,39 @@ function supportsCanvas(sdkVersion) {
   return compareVersion(sdkVersion, POLICY.validation.minimumBaseLibrary) >= 0;
 }
 
+function validateVideo(meta, policy) {
+  var p = policy || POLICY;
+  var width = Number(meta && meta.width);
+  var height = Number(meta && meta.height);
+  var duration = Number(meta && meta.durationSec);
+  var bytes = Number(meta && meta.sizeBytes);
+  var fps = Number(meta && meta.fps);
+  var format = normalizeFormat(meta && meta.format);
+  if (!format || p.video.formats.indexOf(format) === -1) return { ok: false, errorCode: "VIDEO_FORMAT_UNSUPPORTED" };
+  if (![width, height, duration, bytes].every(Number.isFinite) || width <= 0 || height <= 0 || duration <= 0 || bytes < 0) {
+    return { ok: false, errorCode: "VIDEO_DECODE_FAILED" };
+  }
+  if (duration < p.video.minDurationSec) return { ok: false, errorCode: "VIDEO_TOO_SHORT" };
+  if (duration > p.video.maxDurationSec) return { ok: false, errorCode: "VIDEO_TOO_LONG" };
+  if (bytes > p.video.maxBytes) return { ok: false, errorCode: "VIDEO_TOO_LARGE" };
+  if (Math.max(width, height) > p.video.maxEdge) return { ok: false, errorCode: "VIDEO_DIMENSION_TOO_LARGE" };
+  if (Math.min(width, height) < p.video.minEdge) return { ok: false, errorCode: "VIDEO_TOO_SMALL" };
+  if (width % 2 !== 0 || height % 2 !== 0) return { ok: false, errorCode: "VIDEO_ODD_DIMENSIONS" };
+  if (Number.isFinite(fps) && fps > p.video.maxFps) return { ok: false, errorCode: "VIDEO_FPS_TOO_HIGH" };
+  return { ok: true };
+}
+
+function supportsVideo(sdkVersion) {
+  if (!sdkVersion) return true;
+  return compareVersion(sdkVersion, POLICY.validation.minimumVideoBaseLibrary) >= 0;
+}
+
 module.exports = {
   POLICY: POLICY,
   normalizeFormat: normalizeFormat,
   compareVersion: compareVersion,
   validateImage: validateImage,
-  supportsCanvas: supportsCanvas
+  validateVideo: validateVideo,
+  supportsCanvas: supportsCanvas,
+  supportsVideo: supportsVideo
 };

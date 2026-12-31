@@ -75,3 +75,17 @@ test("pruning removes expired summaries at the 30-day boundary and sorts newest 
   assert.equal(list.some((x) => x.id === "old"), false);
   assert.ok(list.every((x) => x.expiresAt > now));
 });
+
+test("video summaries keep the media type while dropping every media/private field", () => {
+  const now = 1800000000000;
+  const t = task(now);
+  t.media.type = "video";
+  t.media.format = "mp4";
+  t.media.sourcePath = "/hidden/source-video.mp4";
+  const s = summary.buildSummary(t, "saved", now, POLICY);
+  assert.equal(s.mediaType, "video");
+  assert.equal(s.format, "mp4");
+  assert.equal(JSON.stringify(s).includes("source-video"), false);
+  assert.equal(summary.sanitizeSummary(s).mediaType, "video");
+  assert.equal(summary.sanitizeSummary(Object.assign({}, s, { mediaType: "anything" })).mediaType, "image");
+});

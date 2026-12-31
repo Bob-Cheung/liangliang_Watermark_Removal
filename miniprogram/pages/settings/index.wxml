@@ -38,15 +38,15 @@
     </view>
     <view class="info-row">
       <text class="info-label">水印</text>
-      <text class="info-value">固定位置的文字或 Logo 词标，可单个或多个、半透明。不处理移动、动画、满屏平铺、随主体形变或与画面融合的水印。</text>
+      <text class="info-value">固定位置的文字或 Logo 词标，可单个或多个、半透明。视频首版要求同一固定位置贯穿主要画面。不处理移动、动画、满屏平铺、随主体形变或与画面融合的水印。</text>
     </view>
     <view class="info-row">
       <text class="info-label">成片</text>
-      <text class="info-value">保持原分辨率，导出为 PNG，不添加可见标识；只修复你确认过的区域。</text>
+      <text class="info-value">图片保持原分辨率导出 PNG；视频保持画面分辨率导出 MP4 并保留原声（原视频无声则成片无声）。不添加可见标识；只修复你确认过的区域。</text>
     </view>
     <view class="info-row">
       <text class="info-label">短视频</text>
-      <text class="info-value">端侧短视频修复仍在验证中，首版暂不开放，也不会转交云端处理。</text>
+      <text class="info-value">已接入端侧逐帧流程：MP4 / H.264，1–{{videoMaxDurationText}} 秒，长边 ≤ {{videoMaxEdgeText}}px，≤ {{videoMaxSizeText}}，帧率 ≤ {{videoMaxFpsText}}fps。视频处理需要真机；微信开发者工具不支持视频逐帧编码，当前尚未完成真机实测。</text>
     </view>
   </view>
 
@@ -58,7 +58,7 @@
     </view>
     <view class="info-row">
       <text class="info-label">端侧验证</text>
-      <text class="info-value">当前构建已在微信开发者工具中走通；真实 iOS / Android 机型的兼容性和耗时仍需真机验证。</text>
+      <text class="info-value">图片流程已在微信开发者工具中走通。视频流程已接入，但开发者工具无法执行逐帧编码，需在真实 iOS / Android 机型上验证；真实机型的兼容性和耗时仍需实测。</text>
     </view>
   </view>
 

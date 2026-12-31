@@ -1,7 +1,7 @@
 # 首版验证报告（开发环境验证版）
 
-日期：2026-12-30  
-结论：**图片去水印功能已在微信开发者工具中跑通，是一个可操作的开发环境版本；还不是可直接发布的完整 `spec.md` 实现。** 视频、真机验证、神经网络修复模型、真实相册保存成功及数值验收门槛仍未完成，详见第 3 节。
+日期：2026-12-31  
+结论：**图片去水印功能已在微信开发者工具中跑通；短视频入口、检测/确认分支与端侧编解码流程已接入并通过模拟适配器集成测试，但尚未在真实 Android/iPhone 上验证，还不是可直接发布的完整 `spec.md` 实现。** 真机验证、神经网络修复模型、真实相册保存成功及数值验收门槛仍未完成，详见第 3 节。
 
 ## 1. 验证环境与范围
 
@@ -16,10 +16,11 @@
 
 | 检查 | 结果 | 证据 |
 |---|---|---|
-| 单元与基准测试 `npm test` | **41 / 41 通过** | `tests/*.test.js`：策略边界、状态机、遮罩版本/坐标/膨胀/点选命中、检测、修复、摘要脱敏、诊断白名单、30 天过期、候选视频逐帧复用（未启用） |
-| 交付静态检查 `npm run check:delivery` | **通过** | 页面文件齐全；源码与资源约 470KB；小程序源码未调用 `wx.request/uploadFile/downloadFile/connectSocket/wx.cloud`，无 `web-view` 或远程脚本；不引入上传类依赖 |
+| 单元与基准测试 `npm test` | **49 / 49 通过** | `tests/*.test.js`：策略边界、状态机、遮罩版本/坐标/膨胀/点选命中、检测、修复、摘要脱敏、诊断白名单、30 天过期；视频策略、PTS/轨道归一化、采样、fake-adapter 全流程 |
+| 交付静态检查 `npm run check:delivery` | **通过** | 页面文件齐全；小程序源码未调用 `wx.request/uploadFile/downloadFile/connectSocket/wx.cloud`，无 `web-view` 或远程脚本；不引入上传类依赖 |
 | 合成基准代理指标 `npm run benchmark` | 见下表 | `evidence/benchmark-results.json`、`evidence/benchmark/*.png` |
-| 模拟器端到端 `npm run e2e:simulator` | **25 / 25 步通过，未捕获未处理异常** | `evidence/simulator-e2e.json`、`evidence/simulator-e2e.log`、`evidence/e2e-*.png` |
+| 模拟器端到端 `npm run e2e:simulator` | **26 / 26 步通过，未捕获未处理异常** | `evidence/simulator-e2e.json`、`evidence/simulator-e2e.log`、`evidence/e2e-*.png` |
+| 视频模拟适配器集成 `npm run e2e:video-mock` | **5 步通过**；不是真机编码验证 | `evidence/video-adapter-e2e.json`、`evidence/video-adapter-e2e.log`、`evidence/video-mock-*.png` |
 | GPS/EXIF 隐私审计 `npm run audit:privacy` | **通过：带 GPS 的 JPEG 经真实流程导出为无 EXIF 的 PNG** | `evidence/privacy-audit.json`、`evidence/privacy-gps-result.png` |
 | 视频编码能力探测 `npm run probe:video` | API 存在，但模拟器明确不支持 MediaRecorder | `evidence/video-capability-probe.json` |
 
@@ -42,9 +43,10 @@
 
 ### 2.3 模拟器端到端
 
-`evidence/simulator-e2e.json` 记录了 25 个通过步骤，覆盖：
+`evidence/simulator-e2e.json` 记录了 26 个通过步骤，覆盖：
 
 - 首次空状态；未确认授权时选择被拦截；确认授权后本机持久化；
+- 首页视频入口在开发者工具中可见但被明确门控为“需真机”，点击不会创建任务；
 - 无水印对照识别为 0 个区域、确认按钮不可用、不启动修复；
 - 选示例图 → 展示自动区域 → 拖拽补画生成新版本 → 用真实触摸序列点按绿色自动区域将其排除（同时确认手指移动超过阈值不会误删）→ 连续撤销回到自动版本 → 取消并清理；
 - 确认后才修复；端侧输出为 1280×853 PNG；可切换原图对照；撤销成片后临时输出被删除并回到区域确认；
@@ -61,11 +63,20 @@
 
 模拟器视觉证据包括：`evidence/e2e-home.png`、`evidence/e2e-review-no-watermark.png`、`evidence/e2e-review.png`、`evidence/e2e-review-edited.png`、`evidence/e2e-interrupted.png`、`evidence/e2e-result.png`、`evidence/e2e-save-error.png`、`evidence/e2e-saved.png`、`evidence/e2e-records.png`、`evidence/e2e-records-empty.png`、`evidence/e2e-settings.png`。
 
+### 2.4 短视频：已接入的代码与验证边界
+
+- 入口位于首页“选择视频”。在真机微信（基础库 ≥2.16.1 且视频 API 可用）上可选择相册中的 MP4/H.264；在开发者工具中固定显示“需真机”，点击只提示原因，不创建任务。
+- 首版包线：1–15 秒、≤60MB、长边 ≤1280px、宽高偶数、帧率 ≤30fps；保持输入分辨率输出 MP4，并保留原视频音轨（原视频无声则无声）。用户已明确接受该范围并要求保留原声。
+- 实现：`services/video-processor.js` 负责 `VideoDecoder` 采样与逐帧解码、离屏 WebGL1 渲染、`MediaRecorder` 逐帧录制、`MediaContainer` 同容器合入原音轨并校验；页面复用现有状态机与遮罩版本，输出 MP4、视频摘要和视频相册保存。
+- `tests/*.test.js` 使用 fake 平台适配器验证了编排顺序：对每个解码帧做修复后渲染/录制，遮罩外字节保持不变；原视频带音轨时向同一容器加入 audio/video 两轨；合并 temp 文件清理；输出经校验后进入 ready 并保存为 video 摘要。**这些 fake 不能证明微信原生 API 在真机上的真实行为。**
+- `tools/video-adapter-e2e.js` 在微信开发者工具中运行真实页面、真实检测器（从自有合成帧识别 1 个区域）、真实 inpaint、真实 WebGL1 渲染、真实存储与摘要；仅在模拟器内存中替换 VideoDecoder / MediaRecorder / MediaContainer / saveVideoToPhotosAlbum。测试 5 步通过、未捕获异常，证据已清楚标记为 `mock-platform-adapter-integration-test`。截图中的成片区域为空播放器正是因为 mock 适配器没有生成可播放 MP4，**不能作为视频效果证据**。
+- 仍需真实 Android/iPhone 验证：`getFrameData` 的 RGBA 假设、PTS 单位与解码完成事件、`requestFrame` 在真机上的 Promise/回调节奏、WebGL 录制产物是否为可播放 MP4、合轨后原声是否完整、竖屏方向、逐帧观感/闪烁、耗时/内存/发热、取消/切后台后的资源释放、真实视频相册保存与文件清理。未完成之前不得宣称视频可用或验收通过。
+
 ## 3. 与 `spec.md` 的差距
 
 | 项目 | 实际结果 | 状态 |
 |---|---|---|
-| **短视频去水印** | 首版只支持图片；首页/设置页明确写“端侧短视频修复仍在验证中，首版先支持图片”。已在模拟器探测：`createVideoDecoder/createMediaRecorder/createMediaContainer` 函数存在且 WebGL context 可创建，但 `MediaRecorder.start()` 被拒绝，提示“开发者工具暂时不支持此 API 调试，请使用真机进行开发”。没有真机，不能验证或启用视频链路；没有云端替代、没有上传。已新增未接入的逐帧遮罩复用纯模块与 4 个测试（见 `docs/video-poc-handoff.md`）。 | **未完成，受真机验证阻塞** |
+| **短视频去水印** | 入口与端侧流程已接入；模拟器明确拒绝 MediaRecorder，真机尚未验证。已有 1–15 秒 / 长边≤1280 / ≤60MB / ≤30fps / MP4 H.264 / 保留原声的代码边界与 fake-adapter 集成测试（见 `docs/video-poc-handoff.md`）。没有云端替代、没有上传。 | **已实现，待真机验证** |
 | **神经网络 AI 修复** | 当前修复器 `local-diffusion-1.0.0` 是确定性的已知邻域加权初始化 + 高斯-赛德尔扩散，不是训练得到的生成/修复模型。未找到并验证许可证、包体和微信运行时都可行的端侧 AI 修复模型。 | **未达到原规格；仅为本地内容感知修复** |
 | **真实 Android / iPhone 验证** | 只有 Windows 微信开发者工具模拟器。真实机型的 Canvas 内存、耗时、发热、取消、后台和相册写入均未验证。 | **未完成** |
 | **相册实际保存成功** | 在模拟器直接调用 `wx.saveImageToPhotosAlbum` 会弹出系统授权弹层，自动化无法完成真实成功回调；测试用运行时回调 stub 验证了应用成功/拒绝/永不回调三种分支。 | **应用分支已验证，真实保存未验证** |
@@ -75,13 +86,13 @@
 | **EXIF/GPS 清理** | 模拟器真实流程验证：带 GPS EXIF 的 JPEG → PNG 仅 `IHDR/sRGB/IDAT/IEND`，无 EXIF/测试相机标识；真实手机与真实相册副本未验。 | **模拟器已通过，真机待验** |
 | **平台审核/法律确认** | 授权文案和排除范围已进界面与规则；小程序类目、AI 内容规则、法务文案未签核。 | **未完成** |
 
-### 3.1 范围决策（T07 开发环境版）
+### 3.1 范围决策（T07 真机 PoC 前开发版）
 
 按计划的失败分支，当前冻结的是**开发环境能力配置**，不是最终对外发布配置：
 
-- 代码中的版本化策略在 `miniprogram/core/policy.js`：`jingyin-v1-dev-20261230`。
+- 代码中的版本化策略在 `miniprogram/core/policy.js`：`jingyin-v1-dev-20261231`，包版本 1.1.0。
 - 图片：JPG / PNG / WebP，单张 ≤20MB、边长 64–4096px，输出 PNG、保持原分辨率。
-- 视频：`video.enabled=false`，原因 `VIDEO_DEFERRED`；不放宽为上传或云端处理。
+- 视频：`video.enabled=true`，但仅在 API 可用且非 DevTools 的真机开放；首版包线 1–15 秒 / ≤60MB / 长边≤1280 / 偶数宽高 / 帧率≤30 / MP4 H.264 / 保留原声。真机实测前不宣称验证通过；不放宽为上传或云端处理。
 - 端侧：无后端业务 API；不登录、不付费、不支持批量/后台持续处理。
 - 工作文件 24 小时，摘要约 30 天；诊断默认关闭且无远端端点。
 - 数值质量/性能门槛：**未冻结**。当前版本只作为功能验证版，对外不得宣称“已通过可用级验收”。
@@ -95,7 +106,7 @@
 
 ## 4. 发布前必须补齐
 
-1. 在至少一台中端 Android 与一台 iPhone 上重跑 `spec.md` 的关键验收：解码/修复耗时、峰值内存、发热、取消、后台中断、24 小时清理、相册权限与真实保存。
+1. 在至少一台中端 Android 与一台 iPhone 上重跑关键验收：先验证已接入视频链路的真实解码/编码/原声/相册保存，再记录图片与视频的解码/修复耗时、峰值内存、发热、取消、后台中断、24 小时清理、相册权限与真实保存。
 2. 决定修复引擎路线：要么引入并验证许可证/包体/算子兼容的端侧修复模型，要么与产品方确认接受“本地扩散修复”并相应修改 `spec.md` 中“AI 修复”的表述；在此之前保留当前差距说明。
 3. 做独立留出集的盲评，冻结各类别可用率、识别召回/误删率和性能门槛；重点看高纹理、条纹、复杂边缘和水印压在主体上的情况。
 4. 完成真实设备/代理网络抓包（含失败、取消、后台、诊断开/关）；EXIF 审计已在模拟器通过，真机保存到相册后的副本仍需复验元数据。
@@ -112,6 +123,7 @@ npm run benchmark
 npm run check:delivery
 # 需先由微信开发者工具打开并启用自动化端口 9427（模拟器会清空测试数据，勿对真实用户数据运行）
 npm run e2e:simulator
+npm run e2e:video-mock
 npm run audit:privacy
 npm run probe:video
 ```

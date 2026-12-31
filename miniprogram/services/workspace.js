@@ -137,7 +137,7 @@ function createTaskDir(taskId) {
 function extensionFor(format) {
   var normalized = policyModule.normalizeFormat(format);
   if (normalized === "jpeg") return "jpg";
-  if (normalized === "png" || normalized === "webp") return normalized;
+  if (normalized === "png" || normalized === "webp" || normalized === "mp4") return normalized;
   return "img";
 }
 
